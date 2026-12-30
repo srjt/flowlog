@@ -46,9 +46,10 @@ import type { ValidatedSpec } from './validateSpec.ts';
  *                  position at all): no model call was made
  *   not_attempted  no coachable Cue: a declined Take, or the quality gate's
  *                  fallback. No model call was made
- *   empty          the model was asked and returned no annotations: the
- *                  mechanic could not be placed on the base's roles, which the
- *                  prompt tells it to answer rather than draw a wrong picture
+ *   empty          the model was asked and declined, as the prompt tells it to
+ *                  rather than draw a wrong picture: the mechanic could not be
+ *                  placed on the base's roles, or the cue is for the other
+ *                  player (`wrong_player`)
  *   invalid        the model answered with something that failed validation
  *                  (malformed JSON, an unknown role, an illegal relation)
  *   unavailable    the model call failed or timed out
@@ -74,6 +75,9 @@ const OUTCOME_FOR: Readonly<Record<NoSpecReason, DiagramOutcome>> = {
   unavailable: 'unavailable',
   malformed: 'invalid',
   empty: 'empty',
+  // Also the model declining as asked. The reason is in the log detail; its own
+  // outcome would need a migration (025's CHECK), so it waits until rows exist.
+  wrong_player: 'empty',
   invalid: 'invalid',
 };
 

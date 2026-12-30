@@ -1,7 +1,8 @@
 /**
  * Test fixtures for the force-diagram modules (#135 phase a): the #18
  * prototype's four seed bases and its hand-authored golden specs, copied
- * byte-for-byte from `scripts/issue18/seed/`.
+ * from `scripts/issue18/seed/`. The bases are byte-for-byte; one golden spec
+ * changed with grammar 0.2.0 (closed-guard/break-posture is a `pull` now).
  *
  * UNCERTIFIED — TEST DATA ONLY. These poses are below the never-misleading
  * floor (no panel certification; the authoring needs the 3D posing tool, see

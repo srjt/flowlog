@@ -10,14 +10,15 @@ never merged: it also carries the retired generative-image path.
 and it adds no dependency. Phase b (done): the best-effort pipeline stage that
 uses them, inert until phase c supplies certified bases.**
 
-| Module            | What it owns                                                                                                   |
-| ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| `grammar.ts`      | The 9 closed primitives, the annotation envelope, `GRAMMAR_VERSION`, `SPEC_VERSION`, `MAX_ANNOTATIONS`        |
-| `keypoints.ts`    | The base model (joints + bones + role map), `parseBase` (structural gate), `resolveRole`                       |
-| `validateSpec.ts` | The never-misleading floor: `validateSpec(unknown, base)` returns a `ValidatedSpec` or errors, and never throws |
-| `svg.ts`          | A plain JSON SVG element tree and its deterministic string serializer                                          |
-| `renderer.ts`     | `renderForceDiagram(base, spec)` returns tree + SVG string, or `ok: false` (show the cue as text)              |
-| `specStage.ts`    | Spec-stage helpers: `buildSpecSchema`, `buildSpecPrompt`, `parseSpecResponse`, `SPEC_PROMPT_VERSION`           |
+| Module            | What it owns                                                                                                                                                                                       |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grammar.ts`      | The 10 closed primitives, the annotation envelope, `GRAMMAR_VERSION`, `SPEC_VERSION`, `MAX_ANNOTATIONS`                                                                                            |
+| `keypoints.ts`    | The base model (joints + bones + role map), `parseBase` (structural gate), `resolveRole`                                                                                                           |
+| `validateSpec.ts` | The never-misleading floor: `validateSpec(unknown, base)` returns a `ValidatedSpec` or errors, and never throws                                                                                    |
+| `turn.ts`         | `turnAngle`: which way a rotation goes, shared by the validator and the renderer                                                                                                                   |
+| `svg.ts`          | A plain JSON SVG element tree and its deterministic string serializer                                                                                                                              |
+| `renderer.ts`     | `renderForceDiagram(base, spec)` returns tree + SVG string, or `ok: false` (show the cue as text)                                                                                                  |
+| `specStage.ts`    | Spec-stage helpers: `buildSpecSchema`, `buildSpecPrompt`, `parseSpecResponse`, `SPEC_PROMPT_VERSION`                                                                                               |
 | `diagramStage.ts` | The stage itself (phase b): `runDiagramStage` decides whether to call, calls under `SPEC_STAGE_TIMEOUT_MS`, and returns the `DiagramRecord` a Session stores (`DIAGRAM_OUTCOMES`, `NOT_ATTEMPTED`) |
 
 ## Rules these files keep
@@ -77,8 +78,32 @@ on the client, `generateDiagramSpec` in `supabase/functions/_shared/ai.ts`).
   **uncertified** and live only in `tests/fixtures/forceDiagram/`. Nothing that
   ships may import them, and a test checks that too.
 
-## Known grammar gap
+## Direction rules (grammar 0.2.0, prompt 0.3.0)
 
-v1 `rotation` names what turns and its pivot, but not which way it turns. The
-renderer therefore draws a double-headed arc rather than invent a direction.
-Expressing the direction needs a grammar bump (and `GRAMMAR_VERSION` with it).
+A schema-valid spec can still be mechanically wrong, so direction is checked in
+code, not only asked for in the prompt:
+
+- **Push (`force`)** goes `toward` something and never ends on your own body.
+  `away_from` is gone: the model used it for "push them away", which drew the
+  arrow backwards.
+- **Pull (`pull`)** ends on your body and never on the opponent's. It has its
+  own colour and a ring on what is held.
+- **Counter** is the opponent's force, so it is named by a point on your body.
+- **Turn (`rotation`)** may carry `turnToward`. With no target, or one with no
+  clear side (including any point on the body that is turning), it is drawn
+  double-headed rather than with an invented direction.
+
+`roleOwner` decides whose body a role is on. An unprefixed contact point
+belongs to nobody and is allowed either way.
+
+**Wrong player.** The model must answer `cueFor` (`you`, `opponent`, `unclear`)
+and only `you` is drawn. Bases say who `you` is in `youAre`, which every
+registered base needs. A refusal is stored as `empty`, with `wrong_player` in the
+log detail only: its own outcome would need a migration.
+
+## Known gaps
+
+- No role means "the mat", "the open space" or "your left", so those turns have
+  no direction yet.
+- Nothing here checks that the right body part was chosen, only the direction
+  and the player.

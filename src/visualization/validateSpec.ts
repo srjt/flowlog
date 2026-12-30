@@ -30,8 +30,9 @@ import type {
   RelationKind,
   Spec,
 } from './grammar.ts';
-import { parseBase, resolveRole, toPx } from './keypoints.ts';
+import { parseBase, resolveRole, roleOwner, toPx } from './keypoints.ts';
 import type { DiagramBase, Vec } from './keypoints.ts';
+import { turnAngle } from './turn.ts';
 
 /**
  * A spec that passed `validateSpec`. The brand exists only in the type system
@@ -56,7 +57,19 @@ export type SpecValidation =
 export const COINCIDENT_PX = 1;
 
 const SPEC_KEYS = ['specVersion', 'base', 'annotations'];
-const ANNOTATION_KEYS = ['type', 'anchor', 'relation', 'intensity'];
+const ANNOTATION_KEYS = [
+  'type',
+  'anchor',
+  'relation',
+  'turnToward',
+  'intensity',
+];
+
+/**
+ * A turn whose target is within this angle (radians, ~8 degrees) of dead ahead
+ * or dead behind has no clear side to swing to.
+ */
+const MIN_TURN = 0.14;
 
 const hasOwn = (o: object, k: string): boolean =>
   Object.prototype.hasOwnProperty.call(o, k);
@@ -177,7 +190,42 @@ function validateAnnotation(
       errors.push(
         `${at}: relation names the anchor's own point, so there is no direction to draw`,
       );
+    // The reversed-arrow check: a push that ends on you, or a pull or an
+    // opposing force that ends on them, says the opposite of the cue.
+    const barred = prim.relation.notOwnedBy;
+    if (target && barred && roleOwner(base, rel.role as string) === barred)
+      errors.push(
+        `${at}: relation "${rel.kind}" names a point on ${barred === 'you' ? 'your own' : "the opponent's"} body ("${String(rel.role)}"), which reverses the direction`,
+      );
     relation = { [rel.kind]: rel.role } as Relation;
+  }
+
+  // ── turn direction ──
+  let turnToward: string | undefined;
+  if (raw.turnToward !== undefined && raw.turnToward !== null) {
+    if (!prim.turns) errors.push(`${at}: this primitive takes no turnToward`);
+    else {
+      const to = point(raw.turnToward, 'turnToward');
+      const pivot =
+        rel.state === 'present' && typeof rel.role === 'string'
+          ? resolveRole(base, rel.role)
+          : null;
+      if (to && a0 && pivot) {
+        // No clear side: draw the turn without a direction, which is true,
+        // rather than pick one. A point on the SAME body turns with the anchor,
+        // so it says nothing about which way (asked to turn someone "toward the
+        // open space", the model offered their own shoulder).
+        const owner = roleOwner(base, anchors[0] as string);
+        const sameBody =
+          owner !== null && roleOwner(base, raw.turnToward as string) === owner;
+        const delta = Math.abs(turnAngle(toPx(pivot), a0, to));
+        if (sameBody || delta < MIN_TURN || delta > Math.PI - MIN_TURN)
+          warnings.push(
+            `${at}: "${String(raw.turnToward)}" gives no clear turn direction; drew the turn without one`,
+          );
+        else turnToward = raw.turnToward as string;
+      }
+    }
   }
 
   // ── intensity ──
@@ -199,6 +247,7 @@ function validateAnnotation(
         : [roles[0] as string, roles[1] as string],
   };
   if (relation) out.relation = relation;
+  if (turnToward) out.turnToward = turnToward;
   if (intensity) out.intensity = intensity;
   return out;
 }
@@ -207,8 +256,9 @@ function validateAnnotation(
  * Validate a spec against a base. Rejects: a non-object spec; the wrong
  * `specVersion`; a spec for another base; no annotations; an unknown
  * primitive; an unknown or unresolvable role; the wrong anchor arity; a
- * missing, extra, multi-kind or illegal relation; a direction or grip between
- * coincident points; an invalid intensity.
+ * missing, extra, multi-kind or illegal relation; a push, pull or counter aimed
+ * at the wrong player's body; a direction or grip between coincident points; an
+ * invalid intensity.
  *
  * Over-long specs are truncated to `MAX_ANNOTATIONS` (the soft cap) with a
  * warning, and only the kept annotations are validated: the tail is never

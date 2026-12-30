@@ -1307,6 +1307,8 @@ describe('FlowlogPipeline — the cue diagram spec (#135)', () => {
     base: DLR,
     annotations: referenceSpec('de-la-riva', cueId).annotations,
   });
+  /** What the model answers: the spec plus who the cue is for, which is not stored. */
+  const answerFor = (cueId: string) => ({ cueFor: 'you', ...specFor(cueId) });
   const PROVENANCE = {
     grammarVersion: GRAMMAR_VERSION,
     baseLibraryVersion: 'fixture-uncertified',
@@ -1365,7 +1367,7 @@ describe('FlowlogPipeline — the cue diagram spec (#135)', () => {
   describe('the one-shot insert', () => {
     it('stores a valid spec with its versions and outcome spec', async () => {
       const { ai, storage, pipeline } = diagramPipeline();
-      ai.diagramSpecResponse = JSON.stringify(specFor('heel-hamstring'));
+      ai.diagramSpecResponse = JSON.stringify(answerFor('heel-hamstring'));
 
       const result = await pipeline.run(input);
 
@@ -1391,7 +1393,7 @@ describe('FlowlogPipeline — the cue diagram spec (#135)', () => {
       const { ai, storage, pipeline } = diagramPipeline({
         coaching: [badCue(), dlrCue()],
       });
-      ai.diagramSpecResponse = specFor('heel-hamstring');
+      ai.diagramSpecResponse = answerFor('heel-hamstring');
 
       await pipeline.run(input);
 
@@ -1406,7 +1408,7 @@ describe('FlowlogPipeline — the cue diagram spec (#135)', () => {
       const { ai, storage, pipeline } = diagramPipeline({
         library: { ...FIXTURE, bases: {} },
       });
-      ai.diagramSpecResponse = specFor('heel-hamstring');
+      ai.diagramSpecResponse = answerFor('heel-hamstring');
 
       await pipeline.run(input);
 
@@ -1470,7 +1472,7 @@ describe('FlowlogPipeline — the cue diagram spec (#135)', () => {
 
     it('leaves the Cue exactly as it is without the stage', async () => {
       const withSpec = diagramPipeline();
-      withSpec.ai.diagramSpecResponse = specFor('heel-hamstring');
+      withSpec.ai.diagramSpecResponse = answerFor('heel-hamstring');
       const without = diagramPipeline({ library: { ...FIXTURE, bases: {} } });
 
       const a = await withSpec.pipeline.run(input);
@@ -1508,7 +1510,7 @@ describe('FlowlogPipeline — the cue diagram spec (#135)', () => {
 
   it('the declined insert: not_attempted and a null spec, no call', async () => {
     const { ai, storage, pipeline } = diagramPipeline({ coachable: false });
-    ai.diagramSpecResponse = specFor('heel-hamstring');
+    ai.diagramSpecResponse = answerFor('heel-hamstring');
 
     const result = await pipeline.run(input);
 
@@ -1530,7 +1532,7 @@ describe('FlowlogPipeline — the cue diagram spec (#135)', () => {
     async function firstRun(userId: string) {
       const storage = new LocalTestStorageProvider();
       const first = diagramPipeline({ storage });
-      first.ai.diagramSpecResponse = specFor('heel-hamstring');
+      first.ai.diagramSpecResponse = answerFor('heel-hamstring');
       const { sessionId } = await first.pipeline.run({ ...input, userId });
       const [row] = await storage.listSessions(userId);
       expect(row?.diagramSpec).toEqual(specFor('heel-hamstring'));
@@ -1544,7 +1546,7 @@ describe('FlowlogPipeline — the cue diagram spec (#135)', () => {
         storage,
         coaching: [dlrCue(FOOT_CUE)],
       });
-      second.ai.diagramSpecResponse = specFor('second-foot-hip');
+      second.ai.diagramSpecResponse = answerFor('second-foot-hip');
 
       await second.pipeline.reanalyze({ ...edited, sessionId, userId });
 
@@ -1580,7 +1582,7 @@ describe('FlowlogPipeline — the cue diagram spec (#135)', () => {
       const userId = 'user-135-declined-reanalysis';
       const { storage, sessionId } = await firstRun(userId);
       const second = diagramPipeline({ storage, coachable: false });
-      second.ai.diagramSpecResponse = specFor('heel-hamstring');
+      second.ai.diagramSpecResponse = answerFor('heel-hamstring');
 
       const result = await second.pipeline.reanalyze({
         ...edited,
@@ -1608,7 +1610,7 @@ describe('FlowlogPipeline — the cue diagram spec (#135)', () => {
   describe('the production default', () => {
     it('records no_base and makes no call, even for a fully resolved Cue', async () => {
       const { ai, storage, pipeline } = diagramPipeline({ library: null });
-      ai.diagramSpecResponse = specFor('heel-hamstring');
+      ai.diagramSpecResponse = answerFor('heel-hamstring');
 
       await pipeline.run(input);
 
@@ -1625,7 +1627,7 @@ describe('FlowlogPipeline — the cue diagram spec (#135)', () => {
 
     it('and the same on Re-analyze', async () => {
       const { ai, storage, pipeline } = diagramPipeline({ library: null });
-      ai.diagramSpecResponse = specFor('heel-hamstring');
+      ai.diagramSpecResponse = answerFor('heel-hamstring');
 
       await pipeline.reanalyze({
         ...edited,

@@ -49,6 +49,7 @@ import { el, num, serializeSvg } from './svg.ts';
 import type { SvgElement } from './svg.ts';
 import { validateSpec } from './validateSpec.ts';
 import type { ValidatedSpec } from './validateSpec.ts';
+import { turnAngle } from './turn.ts';
 
 export type Skin = 'stickman' | 'fleshed';
 
@@ -75,6 +76,7 @@ export const LIGHT_PALETTE: DiagramPalette = {
   opp: '#9aa0a8',
   marks: {
     force: '#dd6427',
+    pull: '#0f8a8a',
     rotation: '#c94f8a',
     pressure: '#dd6427',
     frame: '#7b61c9',
@@ -94,6 +96,7 @@ export const DARK_PALETTE: DiagramPalette = {
   opp: '#7f858d',
   marks: {
     force: '#ff8a4c',
+    pull: '#3cc4c0',
     rotation: '#ef7bb2',
     pressure: '#ff8a4c',
     frame: '#a58bf0',
@@ -331,19 +334,18 @@ const relationRole = (a: Annotation): string =>
 const isAway = (a: Annotation): boolean =>
   relationOf(a.relation)?.kind === 'away_from';
 
-function drawForce(a: Annotation, ctx: Ctx): Drawn {
-  const color = ctx.palette.marks.force;
+/** The arrow push and pull share: from the anchor toward the relation's role. */
+function directedArrow(a: Annotation, ctx: Ctx, color: string) {
   const origin = at(ctx, anchorOf(a));
   const target = at(ctx, relationRole(a));
-  const toward = unit(sub(target, origin));
-  const d = isAway(a) ? scale(toward, -1) : toward;
+  const d = unit(sub(target, origin));
   const k = intensityOf(a);
   const l = Math.min(95 * k, Math.max(44, len(sub(target, origin)) * 1.6));
   const tip = add(origin, scale(d, l));
   const head = 18;
   const shaftEnd = sub(tip, scale(d, head * 0.6));
-  const role = humanize(relationRole(a));
   return {
+    origin,
     group: { 'data-fd-anim': 'drive', 'data-fd-dir': dirAttr(d) },
     marks: [
       line(origin, shaftEnd, {
@@ -361,20 +363,45 @@ function drawForce(a: Annotation, ctx: Ctx): Drawn {
         'data-fd-anim': 'flow',
       }),
     ],
-    label: {
+    labelAt: {
       at: add(add(origin, scale(d, l * 0.55)), scale(perp(d), -18)),
-      // The prototype said "drive into" even when the arrow pointed away.
-      text: isAway(a) ? `push away from ${role}` : `drive into ${role}`,
-      color,
       away: scale(perp(d), -1),
     },
   };
 }
 
+function drawForce(a: Annotation, ctx: Ctx): Drawn {
+  const color = ctx.palette.marks.force;
+  const { group, marks, labelAt } = directedArrow(a, ctx, color);
+  return {
+    group,
+    marks,
+    label: {
+      ...labelAt,
+      text: `push into ${humanize(relationRole(a))}`,
+      color,
+    },
+  };
+}
+
+/** A pull: the same arrow, with a ring on what is held, so colour is not the only difference from a push. */
+function drawPull(a: Annotation, ctx: Ctx): Drawn {
+  const color = ctx.palette.marks.pull;
+  const { origin, group, marks, labelAt } = directedArrow(a, ctx, color);
+  return {
+    group,
+    marks: [
+      ...marks,
+      circle(origin, 11, { fill: 'none', stroke: color, 'stroke-width': '4' }),
+    ],
+    label: { ...labelAt, text: `pull to ${humanize(relationRole(a))}`, color },
+  };
+}
+
 /**
- * Rotation. Grammar v1 says WHAT turns and its PIVOT, but not which way, so
- * the arc is drawn symmetric about the anchor with a head at both ends rather
- * than inventing a sense of rotation. (The prototype always swept one way —
+ * Rotation. With `turnToward`, one arrow from the anchor, swinging to that side.
+ * Without it the cue did not say which way, so the arc is symmetric about the
+ * anchor with a head at both ends rather than inventing a sense of rotation. (The prototype always swept one way —
  * for the golden "drop your shoulder toward the mat" it swung the shoulder UP
  * and off the canvas.)
  */
@@ -384,9 +411,14 @@ function drawRotation(a: Annotation, ctx: Ctx): Drawn {
   const anchor = at(ctx, anchorOf(a));
   const r = Math.max(ROTATION_MIN_RADIUS, len(sub(anchor, pivot)));
   const mid = Math.atan2(anchor[1] - pivot[1], anchor[0] - pivot[0]);
-  const sweep = Math.min(ROTATION_MAX_SWEEP, ROTATION_ARC_PX / r);
-  const s = mid - sweep / 2;
-  const e = mid + sweep / 2;
+  const full = Math.min(ROTATION_MAX_SWEEP, ROTATION_ARC_PX / r);
+  // Signed: positive is clockwise on screen. Never swings past its target.
+  const turn = a.turnToward
+    ? turnAngle(pivot, anchor, at(ctx, a.turnToward))
+    : 0;
+  const sweep = turn ? Math.sign(turn) * Math.min(full, Math.abs(turn)) : full;
+  const s = turn ? mid : mid - sweep / 2;
+  const e = s + sweep;
   const on = (t: number): Vec => [
     pivot[0] + r * Math.cos(t),
     pivot[1] + r * Math.sin(t),
@@ -395,25 +427,27 @@ function drawRotation(a: Annotation, ctx: Ctx): Drawn {
   const p1 = on(e);
   // Direction of increasing angle at t (clockwise on screen, y down).
   const tangent = (t: number): Vec => [-Math.sin(t), Math.cos(t)];
-  const apex = on(mid);
+  const apex = on(s + sweep / 2);
   const outward = unit(sub(apex, pivot));
   return {
     marks: [
       el('path', {
-        d: `M ${num(p0[0])} ${num(p0[1])} A ${num(r)} ${num(r)} 0 0 1 ${num(p1[0])} ${num(p1[1])}`,
+        d: `M ${num(p0[0])} ${num(p0[1])} A ${num(r)} ${num(r)} 0 0 ${sweep > 0 ? 1 : 0} ${num(p1[0])} ${num(p1[1])}`,
         fill: 'none',
         stroke: color,
         'stroke-width': '4.5',
         'stroke-linecap': 'round',
       }),
-      arrowHead(p1, tangent(e), 15, color),
-      arrowHead(p0, scale(tangent(s), -1), 15, color),
+      arrowHead(p1, scale(tangent(e), Math.sign(sweep)), 15, color),
+      ...(turn ? [] : [arrowHead(p0, scale(tangent(s), -1), 15, color)]),
       circle(pivot, 9, { fill: 'none', stroke: color, 'stroke-width': '2.5' }),
       circle(pivot, 4, { fill: color }),
     ],
     label: {
       at: add(apex, scale(outward, 16)),
-      text: `rotate around ${humanize(relationRole(a))}`,
+      text: a.turnToward
+        ? `turn toward ${humanize(a.turnToward)}`
+        : `rotate around ${humanize(relationRole(a))}`,
       color,
       away: outward,
     },
@@ -612,6 +646,7 @@ function drawMovement(a: Annotation, ctx: Ctx): Drawn {
 
 const DRAWERS: Record<PrimitiveName, (a: Annotation, ctx: Ctx) => Drawn> = {
   force: drawForce,
+  pull: drawPull,
   rotation: drawRotation,
   pressure: drawPressure,
   frame: drawFrame,

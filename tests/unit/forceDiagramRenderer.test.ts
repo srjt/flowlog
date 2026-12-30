@@ -1,4 +1,10 @@
-import { CANVAS_H, CANVAS_W } from '@/visualization/keypoints';
+import {
+  CANVAS_H,
+  CANVAS_W,
+  resolveRole,
+  toPx,
+} from '@/visualization/keypoints';
+import { turnAngle } from '@/visualization/turn';
 import { PRIMITIVE_NAMES, SPEC_VERSION } from '@/visualization/grammar';
 import {
   DARK_PALETTE,
@@ -108,6 +114,11 @@ describe('renderForceDiagram — every annotation appears in the static output',
         anchor: 'hook_heel',
         relation: { toward: 'opp_hamstring' },
       },
+      pull: {
+        type,
+        anchor: 'opp_lead_knee',
+        relation: { toward: 'your_hip' },
+      },
       rotation: {
         type,
         anchor: 'your_shoulder',
@@ -192,20 +203,70 @@ describe('renderForceDiagram — every annotation appears in the static output',
     }
   });
 
-  it('labels a force that pushes away as pushing away', () => {
+  /** Draw one annotation on de la riva and return its mark group. */
+  const one = (annotation: Record<string, unknown>) => {
     const r = render('de-la-riva', {
       specVersion: 1,
       base: 'de-la-riva',
-      annotations: [
-        {
-          type: 'force',
-          anchor: 'second_foot',
-          relation: { away_from: 'opp_hip' },
-        },
-      ],
+      annotations: [annotation],
     });
-    expect(r.svg).toContain("push away from opponent's hip");
-    expect(r.svg).not.toContain('drive into');
+    return { svg: r.svg, group: marks(r.tree)[0]! };
+  };
+  const direction = (g: SvgElement) =>
+    g.attrs['data-fd-dir']!.split(',').map(Number) as [number, number];
+
+  it('draws a push into the opponent and a pull back to you, in opposite directions', () => {
+    // On this base the opponent stands to your right.
+    const push = one({
+      type: 'force',
+      anchor: 'second_foot',
+      relation: { toward: 'opp_hip' },
+    });
+    const pull = one({
+      type: 'pull',
+      anchor: 'opp_lead_knee',
+      relation: { toward: 'your_hip' },
+    });
+    expect(direction(push.group)[0]).toBeGreaterThan(0);
+    expect(direction(pull.group)[0]).toBeLessThan(0);
+    expect(push.svg).toContain("push into opponent's hip");
+    expect(pull.svg).toContain('pull to your hip');
+    // Not told apart by colour alone: a pull rings what is held.
+    expect(push.group.children.map((c) => (c as SvgElement).tag)).not.toContain(
+      'circle',
+    );
+    expect(pull.group.children.map((c) => (c as SvgElement).tag)).toContain(
+      'circle',
+    );
+  });
+
+  it('turns toward the named side, with one arrowhead, nearer the target than it began', () => {
+    const base = seedBase('de-la-riva');
+    const senses = new Set<string>();
+    const px = (role: string) => toPx(resolveRole(base, role)!);
+    for (const side of ['posting_hand', 'your_shoulder']) {
+      const { svg, group } = one({
+        type: 'rotation',
+        anchor: 'opp_hip',
+        relation: { around: 'your_hip' },
+        turnToward: side,
+      });
+      const kids = group.children as SvgElement[];
+      expect(kids.filter((c) => c.tag === 'polygon')).toHaveLength(1);
+      const arc = kids.find((c) => c.tag === 'path')!.attrs.d!;
+      const m = arc.match(/^M (\S+) (\S+) A \S+ \S+ 0 0 ([01]) (\S+) (\S+)$/)!;
+      const dist = (x: string, y: string) =>
+        Math.hypot(Number(x) - px(side)[0], Number(y) - px(side)[1]);
+      expect(dist(m[4]!, m[5]!)).toBeLessThan(dist(m[1]!, m[2]!));
+      // The sweep flag agrees with the side, so the arc bends the short way.
+      expect(m[3]).toBe(
+        turnAngle(px('your_hip'), px('opp_hip'), px(side)) > 0 ? '1' : '0',
+      );
+      expect(svg).toContain('turn toward');
+      senses.add(m[3]!);
+    }
+    // The two sides really are opposite turns.
+    expect(senses.size).toBe(2);
   });
 
   it('shows intensity in weight distribution', () => {

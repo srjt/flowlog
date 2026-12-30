@@ -71,6 +71,12 @@ export interface DiagramBase {
   label: string;
   /** Camera view (`side`, `top`, ...): a base is really (position, view). */
   view?: string;
+  /**
+   * Which player `you` is, in words: "the bottom player, on your back with
+   * your legs around them". Told to the spec model so it can refuse a cue meant
+   * for the other player.
+   */
+  youAre?: string;
   people: Record<PersonId, Person>;
   /** Semantic role map: role name -> how to resolve it. */
   roles: Record<string, RoleDef>;
@@ -123,6 +129,33 @@ export function resolveRole(base: DiagramBase, role: string): Vec | null {
     return a && b ? lerp(a, b, def.lerp.t) : null;
   }
   return null;
+}
+
+const OWNER_PREFIX: readonly [RegExp, PersonId][] = [
+  [/^(you|your)_/, 'you'],
+  [/^opp_/, 'opp'],
+];
+
+/**
+ * Whose body a role is on, or `null` when it is shared or cannot be told (a
+ * contact point whose name has no `your_` / `opp_` prefix). Joints decide it
+ * where there are any; only an explicit point falls back to its name.
+ */
+export function roleOwner(base: DiagramBase, role: string): PersonId | null {
+  if (typeof role !== 'string' || !hasOwn(base.roles, role)) return null;
+  const def = base.roles[role];
+  if (!def) return null;
+  if ('point' in def)
+    return OWNER_PREFIX.find(([re]) => re.test(role))?.[1] ?? null;
+  const refs =
+    'joint' in def
+      ? [def.joint]
+      : 'midpoint' in def
+        ? def.midpoint
+        : def.lerp.between;
+  return (
+    PERSON_IDS.find((p) => refs.every((r) => r.startsWith(`${p}.`))) ?? null
+  );
 }
 
 /** Every role a base declares — the closed enum a spec may reference. */
@@ -307,6 +340,11 @@ export function parseBase(input: unknown): BaseParse {
       errors.push('label: missing or empty');
     if (input.view !== undefined && typeof input.view !== 'string')
       errors.push('view: not a string');
+    if (
+      input.youAre !== undefined &&
+      (typeof input.youAre !== 'string' || input.youAre.trim().length === 0)
+    )
+      errors.push('youAre: not a non-empty string');
 
     const people: Partial<Record<PersonId, Person>> = {};
     if (!isRecord(input.people))
@@ -339,6 +377,7 @@ export function parseBase(input: unknown): BaseParse {
       roles,
     };
     if (typeof input.view === 'string') base.view = input.view;
+    if (typeof input.youAre === 'string') base.youAre = input.youAre;
     return { ok: true, base };
   } catch {
     // Exotic input (a throwing getter, a proxy). Not a usable base.
