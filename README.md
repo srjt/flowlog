@@ -16,7 +16,7 @@ tennis, rock climbing, or chess is a content task, not a code change.
 
 ## Stack
 
-- **Framework:** React Native via Expo (SDK 51+), TypeScript strict mode
+- **Framework:** React Native via Expo (SDK 58), TypeScript strict mode
 - **Navigation:** Expo Router (file-based)
 - **Backend/DB:** Supabase (auth, Postgres, storage, edge functions)
 - **Payments:** Stripe + RevenueCat

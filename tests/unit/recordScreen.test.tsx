@@ -10,7 +10,10 @@ jest.mock('@/config/featureFlags', () => ({
   isDemoMode: true,
   isLocalPipeline: false,
 }));
-jest.mock('expo-av', () => ({ Audio: {} }));
+jest.mock('expo-audio', () => ({
+  RecordingPresets: {},
+  useAudioRecorder: jest.fn(),
+}));
 jest.mock('expo-keep-awake', () => ({
   activateKeepAwakeAsync: jest.fn(async () => undefined),
   deactivateKeepAwake: jest.fn(async () => undefined),
@@ -39,11 +42,11 @@ describe('RecordScreen', () => {
     jest.clearAllMocks();
   });
 
-  it('does not submit a too-short recording; offers keep / discard', () => {
-    const { getByTestId, getByText } = render(<RecordScreen />);
-    act(() => fireEvent.press(getByTestId('record-toggle'))); // start
-    act(() => jest.advanceTimersByTime(3000)); // 3s — below 20s min
-    act(() => fireEvent.press(getByTestId('record-toggle'))); // stop too early
+  it('does not submit a too-short recording; offers keep / discard', async () => {
+    const { getByTestId, getByText } = await render(<RecordScreen />);
+    await act(async () => await fireEvent.press(getByTestId('record-toggle'))); // start
+    await act(() => jest.advanceTimersByTime(3000)); // 3s — below 20s min
+    await act(async () => await fireEvent.press(getByTestId('record-toggle'))); // stop too early
 
     expect(router.push).not.toHaveBeenCalled();
     expect(getByText('Keep recording')).toBeTruthy();
@@ -51,26 +54,28 @@ describe('RecordScreen', () => {
     expect(getByText(/at least 20s/i)).toBeTruthy();
   });
 
-  it('a valid take goes to review and only Submit starts processing', () => {
-    const { getByTestId, getByText } = render(<RecordScreen />);
-    act(() => fireEvent.press(getByTestId('record-toggle'))); // start
-    act(() => jest.advanceTimersByTime(20000)); // 20s — valid
-    act(() => fireEvent.press(getByTestId('record-toggle'))); // stop → review
+  it('a valid take goes to review and only Submit starts processing', async () => {
+    const { getByTestId, getByText } = await render(<RecordScreen />);
+    await act(async () => await fireEvent.press(getByTestId('record-toggle'))); // start
+    await act(() => jest.advanceTimersByTime(20000)); // 20s — valid
+    await act(async () => await fireEvent.press(getByTestId('record-toggle'))); // stop → review
 
     // Review step, not yet processing.
     expect(router.push).not.toHaveBeenCalled();
     expect(getByText('Submit')).toBeTruthy();
     expect(getByText('Re-record')).toBeTruthy();
 
-    act(() => fireEvent.press(getByTestId('review-submit')));
+    await act(async () => await fireEvent.press(getByTestId('review-submit')));
     expect(router.push).toHaveBeenCalledWith('/(flow)/processing');
   });
 
-  it('cancel during recording returns to idle with no pipeline call', () => {
-    const { getByTestId, getByText, queryByText } = render(<RecordScreen />);
-    act(() => fireEvent.press(getByTestId('record-toggle'))); // start
-    act(() => jest.advanceTimersByTime(5000));
-    act(() => fireEvent.press(getByTestId('record-cancel'))); // cancel
+  it('cancel during recording returns to idle with no pipeline call', async () => {
+    const { getByTestId, getByText, queryByText } = await render(
+      <RecordScreen />,
+    );
+    await act(async () => await fireEvent.press(getByTestId('record-toggle'))); // start
+    await act(() => jest.advanceTimersByTime(5000));
+    await act(async () => await fireEvent.press(getByTestId('record-cancel'))); // cancel
 
     expect(router.push).not.toHaveBeenCalled();
     expect(getByText('Record')).toBeTruthy(); // back to idle
@@ -79,14 +84,14 @@ describe('RecordScreen', () => {
   });
 
   it('re-record from review starts a fresh capture', async () => {
-    const { getByTestId, queryByText } = render(<RecordScreen />);
-    act(() => fireEvent.press(getByTestId('record-toggle'))); // start
-    act(() => jest.advanceTimersByTime(20000)); // valid
-    act(() => fireEvent.press(getByTestId('record-toggle'))); // → review
+    const { getByTestId, queryByText } = await render(<RecordScreen />);
+    await act(async () => await fireEvent.press(getByTestId('record-toggle'))); // start
+    await act(() => jest.advanceTimersByTime(20000)); // valid
+    await act(async () => await fireEvent.press(getByTestId('record-toggle'))); // → review
 
     expect(getByTestId('review-rerecord')).toBeTruthy();
     await act(async () => {
-      fireEvent.press(getByTestId('review-rerecord')); // re-record
+      await fireEvent.press(getByTestId('review-rerecord')); // re-record
     });
 
     // Back to a live recording; review is gone and nothing was submitted.
@@ -95,10 +100,10 @@ describe('RecordScreen', () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
-  it('auto-stops at the max duration and says why', () => {
-    const { getByTestId, getByText } = render(<RecordScreen />);
-    act(() => fireEvent.press(getByTestId('record-toggle'))); // start
-    act(() => jest.advanceTimersByTime(90_000)); // hit the 90s ceiling
+  it('auto-stops at the max duration and says why', async () => {
+    const { getByTestId, getByText } = await render(<RecordScreen />);
+    await act(async () => await fireEvent.press(getByTestId('record-toggle'))); // start
+    await act(() => jest.advanceTimersByTime(90_000)); // hit the 90s ceiling
 
     // Landed in review (not still recording), with the explanation visible.
     expect(getByText('Submit')).toBeTruthy();
@@ -106,16 +111,16 @@ describe('RecordScreen', () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
-  it('submitReview stamps a fresh idempotency key and clears the upload path', () => {
+  it('submitReview stamps a fresh idempotency key and clears the upload path', async () => {
     useSessionStore.setState({
       clientSessionId: 'stale-key',
       uploadedAudioPath: 'u1/stale.m4a',
     });
-    const { getByTestId } = render(<RecordScreen />);
-    act(() => fireEvent.press(getByTestId('record-toggle')));
-    act(() => jest.advanceTimersByTime(20000));
-    act(() => fireEvent.press(getByTestId('record-toggle'))); // → review
-    act(() => fireEvent.press(getByTestId('review-submit')));
+    const { getByTestId } = await render(<RecordScreen />);
+    await act(async () => await fireEvent.press(getByTestId('record-toggle')));
+    await act(() => jest.advanceTimersByTime(20000));
+    await act(async () => await fireEvent.press(getByTestId('record-toggle'))); // → review
+    await act(async () => await fireEvent.press(getByTestId('review-submit')));
 
     const { clientSessionId, uploadedAudioPath } = useSessionStore.getState();
     expect(clientSessionId).toMatch(
@@ -126,37 +131,51 @@ describe('RecordScreen', () => {
   });
 
   describe('keep-awake while recording', () => {
-    it('activates keep-awake when a recording starts', () => {
-      const { getByTestId } = render(<RecordScreen />);
+    it('activates keep-awake when a recording starts', async () => {
+      const { getByTestId } = await render(<RecordScreen />);
       expect(activateKeepAwakeAsync).not.toHaveBeenCalled();
-      act(() => fireEvent.press(getByTestId('record-toggle'))); // start
+      await act(
+        async () => await fireEvent.press(getByTestId('record-toggle')),
+      ); // start
       expect(activateKeepAwakeAsync).toHaveBeenCalled();
     });
 
-    it('deactivates keep-awake when a valid take stops into review', () => {
-      const { getByTestId } = render(<RecordScreen />);
-      act(() => fireEvent.press(getByTestId('record-toggle'))); // start
-      act(() => jest.advanceTimersByTime(20000)); // valid
-      act(() => fireEvent.press(getByTestId('record-toggle'))); // → review
+    it('deactivates keep-awake when a valid take stops into review', async () => {
+      const { getByTestId } = await render(<RecordScreen />);
+      await act(
+        async () => await fireEvent.press(getByTestId('record-toggle')),
+      ); // start
+      await act(() => jest.advanceTimersByTime(20000)); // valid
+      await act(
+        async () => await fireEvent.press(getByTestId('record-toggle')),
+      ); // → review
       expect(deactivateKeepAwake).toHaveBeenCalled();
     });
 
-    it('stays awake through the too-short keep/discard prompt, releasing on discard', () => {
-      const { getByTestId } = render(<RecordScreen />);
-      act(() => fireEvent.press(getByTestId('record-toggle'))); // start
-      act(() => jest.advanceTimersByTime(3000)); // < 20s min
-      act(() => fireEvent.press(getByTestId('record-toggle'))); // stop → too short
+    it('stays awake through the too-short keep/discard prompt, releasing on discard', async () => {
+      const { getByTestId } = await render(<RecordScreen />);
+      await act(
+        async () => await fireEvent.press(getByTestId('record-toggle')),
+      ); // start
+      await act(() => jest.advanceTimersByTime(3000)); // < 20s min
+      await act(
+        async () => await fireEvent.press(getByTestId('record-toggle')),
+      ); // stop → too short
       // Still held while the user decides (Keep recording resumes the take).
       expect(deactivateKeepAwake).not.toHaveBeenCalled();
 
-      act(() => fireEvent.press(getByTestId('record-discard'))); // discard
+      await act(
+        async () => await fireEvent.press(getByTestId('record-discard')),
+      ); // discard
       expect(deactivateKeepAwake).toHaveBeenCalled();
     });
 
-    it('deactivates keep-awake on unmount', () => {
-      const { getByTestId, unmount } = render(<RecordScreen />);
-      act(() => fireEvent.press(getByTestId('record-toggle'))); // start
-      unmount();
+    it('deactivates keep-awake on unmount', async () => {
+      const { getByTestId, unmount } = await render(<RecordScreen />);
+      await act(
+        async () => await fireEvent.press(getByTestId('record-toggle')),
+      ); // start
+      await unmount();
       expect(deactivateKeepAwake).toHaveBeenCalled();
     });
   });
@@ -170,14 +189,16 @@ describe('RecordScreen', () => {
       return call?.[1] as (state: string) => void;
     };
 
-    it('lands a valid partial take in review with an explanation', () => {
+    it('lands a valid partial take in review with an explanation', async () => {
       const spy = jest.spyOn(AppState, 'addEventListener');
-      const { getByTestId, getByText } = render(<RecordScreen />);
-      act(() => fireEvent.press(getByTestId('record-toggle'))); // start
-      act(() => jest.advanceTimersByTime(25_000)); // ≥ 20s min
+      const { getByTestId, getByText } = await render(<RecordScreen />);
+      await act(
+        async () => await fireEvent.press(getByTestId('record-toggle')),
+      ); // start
+      await act(() => jest.advanceTimersByTime(25_000)); // ≥ 20s min
 
       const handler = getBackgroundHandler(spy);
-      act(() => handler('background'));
+      await act(() => handler('background'));
 
       expect(getByText('Submit')).toBeTruthy();
       expect(getByText(/stopped when you left/i)).toBeTruthy();
@@ -185,14 +206,18 @@ describe('RecordScreen', () => {
       spy.mockRestore();
     });
 
-    it('discards an under-minimum take back to idle with an explanation', () => {
+    it('discards an under-minimum take back to idle with an explanation', async () => {
       const spy = jest.spyOn(AppState, 'addEventListener');
-      const { getByTestId, getByText, queryByText } = render(<RecordScreen />);
-      act(() => fireEvent.press(getByTestId('record-toggle'))); // start
-      act(() => jest.advanceTimersByTime(5_000)); // < 20s min
+      const { getByTestId, getByText, queryByText } = await render(
+        <RecordScreen />,
+      );
+      await act(
+        async () => await fireEvent.press(getByTestId('record-toggle')),
+      ); // start
+      await act(() => jest.advanceTimersByTime(5_000)); // < 20s min
 
       const handler = getBackgroundHandler(spy);
-      act(() => handler('background'));
+      await act(() => handler('background'));
 
       expect(getByText('Record')).toBeTruthy(); // idle again
       expect(queryByText('Keep recording')).toBeNull(); // no false resume offer
@@ -200,14 +225,16 @@ describe('RecordScreen', () => {
       spy.mockRestore();
     });
 
-    it("ignores 'inactive' (banners, control center) — the take keeps going", () => {
+    it("ignores 'inactive' (banners, control center) — the take keeps going", async () => {
       const spy = jest.spyOn(AppState, 'addEventListener');
-      const { getByTestId, queryByText } = render(<RecordScreen />);
-      act(() => fireEvent.press(getByTestId('record-toggle'))); // start
-      act(() => jest.advanceTimersByTime(25_000));
+      const { getByTestId, queryByText } = await render(<RecordScreen />);
+      await act(
+        async () => await fireEvent.press(getByTestId('record-toggle')),
+      ); // start
+      await act(() => jest.advanceTimersByTime(25_000));
 
       const handler = getBackgroundHandler(spy);
-      act(() => handler('inactive'));
+      await act(() => handler('inactive'));
 
       expect(queryByText('Submit')).toBeNull(); // still recording, no review
       spy.mockRestore();
@@ -226,27 +253,29 @@ describe('RecordScreen gi/no-gi (#59)', () => {
     jest.clearAllMocks();
   });
 
-  it('seeds the take from the profile default', () => {
+  it('seeds the take from the profile default', async () => {
     useUserStore.setState({ giDefault: 'no-gi' });
-    render(<RecordScreen />);
+    await render(<RecordScreen />);
     expect(useSessionStore.getState().gi).toBe('no-gi');
   });
 
-  it('an override sticks to the take, not the profile default', () => {
-    const { getByTestId } = render(<RecordScreen />);
+  it('an override sticks to the take, not the profile default', async () => {
+    const { getByTestId } = await render(<RecordScreen />);
     expect(useSessionStore.getState().gi).toBe('gi');
 
-    act(() => fireEvent.press(getByTestId('record-attire-no-gi')));
+    await act(
+      async () => await fireEvent.press(getByTestId('record-attire-no-gi')),
+    );
 
     expect(useSessionStore.getState().gi).toBe('no-gi');
     // The profile default is untouched — this was a one-session override.
     expect(useUserStore.getState().giDefault).toBe('gi');
   });
 
-  it('the toggle is hidden once recording starts', () => {
-    const { getByTestId, queryByTestId } = render(<RecordScreen />);
+  it('the toggle is hidden once recording starts', async () => {
+    const { getByTestId, queryByTestId } = await render(<RecordScreen />);
     expect(queryByTestId('record-attire-gi')).toBeTruthy();
-    act(() => fireEvent.press(getByTestId('record-toggle')));
+    await act(async () => await fireEvent.press(getByTestId('record-toggle')));
     expect(queryByTestId('record-attire-gi')).toBeNull();
   });
 });

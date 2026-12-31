@@ -78,15 +78,15 @@ describe('SessionDetailScreen delete', () => {
   });
 
   it('confirms, deletes, removes from history, and navigates back', async () => {
-    const { getByTestId } = render(<SessionDetailScreen />);
+    const { getByTestId } = await render(<SessionDetailScreen />);
 
     // First tap reveals the confirm step (no delete yet).
-    fireEvent.press(getByTestId('session-delete'));
+    await fireEvent.press(getByTestId('session-delete'));
     expect(deleteSession).not.toHaveBeenCalled();
     expect(getByTestId('session-delete-confirm')).toBeTruthy();
 
     await act(async () => {
-      fireEvent.press(getByTestId('session-delete-confirm'));
+      await fireEvent.press(getByTestId('session-delete-confirm'));
     });
 
     expect(deleteSession).toHaveBeenCalledWith('s1');
@@ -94,19 +94,21 @@ describe('SessionDetailScreen delete', () => {
     expect(router.back).toHaveBeenCalled();
   });
 
-  it('shows a "Back" control that navigates back', () => {
-    const { getByTestId } = render(<SessionDetailScreen />);
+  it('shows a "Back" control that navigates back', async () => {
+    const { getByTestId } = await render(<SessionDetailScreen />);
     const back = getByTestId('session-back');
     expect(back.props.accessibilityLabel).toBe('Back');
     expect(back.props.accessibilityRole).toBe('button');
-    fireEvent.press(back);
+    await fireEvent.press(back);
     expect(router.back).toHaveBeenCalled();
   });
 
-  it('cancel backs out of the confirm step without deleting', () => {
-    const { getByTestId, queryByTestId } = render(<SessionDetailScreen />);
-    fireEvent.press(getByTestId('session-delete'));
-    fireEvent.press(getByTestId('session-delete-cancel'));
+  it('cancel backs out of the confirm step without deleting', async () => {
+    const { getByTestId, queryByTestId } = await render(
+      <SessionDetailScreen />,
+    );
+    await fireEvent.press(getByTestId('session-delete'));
+    await fireEvent.press(getByTestId('session-delete-cancel'));
     expect(deleteSession).not.toHaveBeenCalled();
     expect(queryByTestId('session-delete-confirm')).toBeNull();
     expect(getByTestId('session-delete')).toBeTruthy();

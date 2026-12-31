@@ -7,31 +7,31 @@ import {
 } from '@/utils/firstResult';
 
 describe('FirstResultCelebration', () => {
-  it('shows a distinct celebration on the first result', () => {
-    const { getByTestId, getByText } = render(
+  it('shows a distinct celebration on the first result', async () => {
+    const { getByTestId, getByText } = await render(
       <FirstResultCelebration sessionCount={1} celebrate />,
     );
     expect(getByTestId('first-result-celebration')).toBeTruthy();
     expect(getByText(/First reflection logged/i)).toBeTruthy();
   });
 
-  it('shows lightweight progress on later results', () => {
-    const { getByTestId, getByText } = render(
+  it('shows lightweight progress on later results', async () => {
+    const { getByTestId, getByText } = await render(
       <FirstResultCelebration sessionCount={4} celebrate={false} />,
     );
     expect(getByTestId('result-progress')).toBeTruthy();
     expect(getByText(/Session 4 of 10/i)).toBeTruthy();
   });
 
-  it('announces the unlock once reached', () => {
-    const { getByText } = render(
+  it('announces the unlock once reached', async () => {
+    const { getByText } = await render(
       <FirstResultCelebration sessionCount={10} celebrate={false} />,
     );
     expect(getByText(/Trends unlocked/i)).toBeTruthy();
   });
 
-  it('renders nothing before any sessions exist', () => {
-    const { queryByTestId } = render(
+  it('renders nothing before any sessions exist', async () => {
+    const { queryByTestId } = await render(
       <FirstResultCelebration sessionCount={0} celebrate={false} />,
     );
     expect(queryByTestId('result-progress')).toBeNull();

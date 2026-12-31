@@ -30,8 +30,8 @@ describe('FeatureTour screen', () => {
   });
   afterEach(() => jest.clearAllMocks());
 
-  it('leads with the core promise and covers all four tabs', () => {
-    const { getByTestId, getByText } = render(<FeatureTour />);
+  it('leads with the core promise and covers all four tabs', async () => {
+    const { getByTestId, getByText } = await render(<FeatureTour />);
 
     // The hero line is the whole point of the tour, so it is asserted verbatim.
     expect(
@@ -48,10 +48,10 @@ describe('FeatureTour screen', () => {
   });
 
   it('Skip marks the tour seen and drops a first-run user on Record', async () => {
-    const { getByTestId } = render(<FeatureTour />);
+    const { getByTestId } = await render(<FeatureTour />);
 
     await act(async () => {
-      fireEvent.press(getByTestId('tour-skip'));
+      await fireEvent.press(getByTestId('tour-skip'));
     });
 
     // Skipping counts as done -- it must not reappear on the next launch.
@@ -60,11 +60,11 @@ describe('FeatureTour screen', () => {
   });
 
   it('Next walks to the last slide, where finishing opens Record', async () => {
-    const { getByTestId } = render(<FeatureTour />);
+    const { getByTestId } = await render(<FeatureTour />);
 
-    fireEvent.press(getByTestId('tour-next'));
-    fireEvent.press(getByTestId('tour-next'));
-    fireEvent.press(getByTestId('tour-next'));
+    await fireEvent.press(getByTestId('tour-next'));
+    await fireEvent.press(getByTestId('tour-next'));
+    await fireEvent.press(getByTestId('tour-next'));
 
     // Position is announced, and the CTA switches to the finish action.
     expect(getByTestId('tour-dots').props.accessibilityLabel).toBe(
@@ -74,17 +74,17 @@ describe('FeatureTour screen', () => {
     expect(router.replace).not.toHaveBeenCalled();
 
     await act(async () => {
-      fireEvent.press(getByTestId('tour-next'));
+      await fireEvent.press(getByTestId('tour-next'));
     });
 
     expect(markFeatureTourSeen).toHaveBeenCalledTimes(1);
     expect(router.replace).toHaveBeenCalledWith('/(tabs)/record');
   });
 
-  it('a swipe moves the position indicator without any button press', () => {
-    const { getByTestId } = render(<FeatureTour />);
+  it('a swipe moves the position indicator without any button press', async () => {
+    const { getByTestId } = await render(<FeatureTour />);
 
-    fireEvent(getByTestId('tour-pager'), 'momentumScrollEnd', {
+    await fireEvent(getByTestId('tour-pager'), 'momentumScrollEnd', {
       nativeEvent: { contentOffset: { x: 750 * 2 } },
     });
 
@@ -99,23 +99,23 @@ describe('FeatureTour screen', () => {
     });
 
     it('finishing returns to Profile rather than hijacking to Record', async () => {
-      const { getByTestId } = render(<FeatureTour />);
+      const { getByTestId } = await render(<FeatureTour />);
 
-      fireEvent.press(getByTestId('tour-next'));
-      fireEvent.press(getByTestId('tour-next'));
-      fireEvent.press(getByTestId('tour-next'));
+      await fireEvent.press(getByTestId('tour-next'));
+      await fireEvent.press(getByTestId('tour-next'));
+      await fireEvent.press(getByTestId('tour-next'));
       await act(async () => {
-        fireEvent.press(getByTestId('tour-next'));
+        await fireEvent.press(getByTestId('tour-next'));
       });
 
       expect(router.replace).toHaveBeenCalledWith('/(tabs)/profile');
     });
 
     it('Skip also returns to Profile', async () => {
-      const { getByTestId } = render(<FeatureTour />);
+      const { getByTestId } = await render(<FeatureTour />);
 
       await act(async () => {
-        fireEvent.press(getByTestId('tour-skip'));
+        await fireEvent.press(getByTestId('tour-skip'));
       });
 
       expect(router.replace).toHaveBeenCalledWith('/(tabs)/profile');

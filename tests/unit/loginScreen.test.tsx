@@ -28,9 +28,9 @@ describe('LoginScreen', () => {
   afterEach(() => jest.clearAllMocks());
 
   it('starts Google OAuth via Supabase (no secrets in client)', async () => {
-    const { getByTestId } = render(<LoginScreen />);
+    const { getByTestId } = await render(<LoginScreen />);
     await act(async () => {
-      fireEvent.press(getByTestId('oauth-google'));
+      await fireEvent.press(getByTestId('oauth-google'));
     });
     expect(authService.signInWithOAuth).toHaveBeenCalledWith('google');
   });
@@ -40,12 +40,12 @@ describe('LoginScreen', () => {
       id: 'u1',
       email: 'a@b.com',
     });
-    const { getByTestId, getByText } = render(<LoginScreen />);
+    const { getByTestId, getByText } = await render(<LoginScreen />);
 
-    fireEvent.changeText(getByTestId('login-email'), 'a@b.com');
-    fireEvent.changeText(getByTestId('login-password'), 'hunter2hunter2');
+    await fireEvent.changeText(getByTestId('login-email'), 'a@b.com');
+    await fireEvent.changeText(getByTestId('login-password'), 'hunter2hunter2');
     await act(async () => {
-      fireEvent.press(getByText('Log in'));
+      await fireEvent.press(getByText('Log in'));
     });
 
     // The gate owns the onboarding and feature-tour checks; jumping to
@@ -54,16 +54,18 @@ describe('LoginScreen', () => {
   });
 
   it('requires an email before sending a reset, then triggers it with feedback', async () => {
-    const { getByTestId, getByText, queryByText } = render(<LoginScreen />);
+    const { getByTestId, getByText, queryByText } = await render(
+      <LoginScreen />,
+    );
 
     // No email yet → guidance, no network call.
-    fireEvent.press(getByTestId('forgot-password'));
+    await fireEvent.press(getByTestId('forgot-password'));
     expect(authService.sendPasswordReset).not.toHaveBeenCalled();
     expect(getByText(/Enter your email first/i)).toBeTruthy();
 
-    fireEvent.changeText(getByTestId('login-email'), 'a@b.com');
+    await fireEvent.changeText(getByTestId('login-email'), 'a@b.com');
     await act(async () => {
-      fireEvent.press(getByTestId('forgot-password'));
+      await fireEvent.press(getByTestId('forgot-password'));
     });
     expect(authService.sendPasswordReset).toHaveBeenCalledWith('a@b.com');
     expect(queryByText(/reset link sent to a@b.com/i)).toBeTruthy();

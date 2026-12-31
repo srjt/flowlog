@@ -74,7 +74,7 @@ describe('Trends screen — recurring Weakness', () => {
       }),
       atMount(3, 'bridged too late'),
     ];
-    const { findByTestId, getByText } = render(<TrendsScreen />);
+    const { findByTestId, getByText } = await render(<TrendsScreen />);
 
     const card = await findByTestId('trends-weakness');
     expect(card).toHaveTextContent(/RECURRING WEAKNESS/);
@@ -89,7 +89,9 @@ describe('Trends screen — recurring Weakness', () => {
 
   it('shows no weakness when nothing has recurred, and does not call recent mistakes recurring', async () => {
     mockSessions = [atMount(1, 'stayed flat'), session(2, { keyMistake: 'x' })];
-    const { queryByTestId, findByText, queryByText } = render(<TrendsScreen />);
+    const { queryByTestId, findByText, queryByText } = await render(
+      <TrendsScreen />,
+    );
 
     expect(await findByText('Recent mistakes')).toBeTruthy();
     await waitFor(() => expect(queryByTestId('trends-weakness')).toBeNull());

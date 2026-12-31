@@ -1,5 +1,9 @@
 # Expo SDK 51 → 54 upgrade runbook
 
+> **History.** The app is on SDK 58 now: see [`SDK58_UPGRADE.md`](./SDK58_UPGRADE.md).
+> Kept for the crash and build-failure record; its versions, pins and commands
+> no longer apply.
+
 ## Why
 Apple requires the iOS 26 SDK (Xcode 26) for all App Store / TestFlight uploads.
 SDK 51 (RN 0.74) native modules crash at launch on the iOS 26 runtime — first an

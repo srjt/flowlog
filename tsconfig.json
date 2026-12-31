@@ -11,7 +11,8 @@
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true,
-    "baseUrl": ".",
+    // TypeScript 6 stopped including every @types package automatically.
+    "types": ["jest", "node"],
     "paths": {
       "@/*": ["./src/*"]
     }

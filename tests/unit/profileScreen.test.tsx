@@ -45,9 +45,9 @@ describe('ProfileScreen', () => {
   afterEach(() => jest.clearAllMocks());
 
   it('persists a skill change to the profile row', async () => {
-    const { getByText } = render(<ProfileScreen />);
+    const { getByText } = await render(<ProfileScreen />);
     await act(async () => {
-      fireEvent.press(getByText('Blue Belt'));
+      await fireEvent.press(getByText('Blue Belt'));
     });
 
     expect(useUserStore.getState().skillLevel).toBe('Blue Belt');
@@ -61,19 +61,19 @@ describe('ProfileScreen', () => {
     (authService.updateProfile as jest.Mock).mockRejectedValueOnce(
       new Error('offline'),
     );
-    const { getByText, findByText } = render(<ProfileScreen />);
+    const { getByText, findByText } = await render(<ProfileScreen />);
     await act(async () => {
-      fireEvent.press(getByText('Blue Belt'));
+      await fireEvent.press(getByText('Blue Belt'));
     });
 
     expect(await findByText(/may not stick/i)).toBeTruthy();
     expect(useUserStore.getState().skillLevel).toBe('Blue Belt');
   });
 
-  it('offers a Replay tour row that reopens the tour in replay mode', () => {
-    const { getByTestId } = render(<ProfileScreen />);
+  it('offers a Replay tour row that reopens the tour in replay mode', async () => {
+    const { getByTestId } = await render(<ProfileScreen />);
 
-    fireEvent.press(getByTestId('replay-tour-link'));
+    await fireEvent.press(getByTestId('replay-tour-link'));
 
     // Replay mode only redirects the finish; the seen flag is left alone, so
     // this never re-arms the first-run tour.
@@ -81,14 +81,14 @@ describe('ProfileScreen', () => {
   });
 
   it('requires an explicit confirm before deleting the account', async () => {
-    const { getByTestId, queryByTestId } = render(<ProfileScreen />);
+    const { getByTestId, queryByTestId } = await render(<ProfileScreen />);
     expect(queryByTestId('account-delete-confirm')).toBeNull();
 
-    fireEvent.press(getByTestId('account-delete'));
+    await fireEvent.press(getByTestId('account-delete'));
     expect(getByTestId('account-delete-confirm')).toBeTruthy();
 
     await act(async () => {
-      fireEvent.press(getByTestId('account-delete-confirm'));
+      await fireEvent.press(getByTestId('account-delete-confirm'));
     });
 
     expect(authService.deleteAccount).toHaveBeenCalledTimes(1);
@@ -101,20 +101,20 @@ describe('ProfileScreen', () => {
     (authService.deleteAccount as jest.Mock).mockRejectedValueOnce(
       new Error('server down'),
     );
-    const { getByTestId, findByText } = render(<ProfileScreen />);
-    fireEvent.press(getByTestId('account-delete'));
+    const { getByTestId, findByText } = await render(<ProfileScreen />);
+    await fireEvent.press(getByTestId('account-delete'));
     await act(async () => {
-      fireEvent.press(getByTestId('account-delete-confirm'));
+      await fireEvent.press(getByTestId('account-delete-confirm'));
     });
 
     expect(await findByText(/couldn.t delete your account/i)).toBeTruthy();
     expect(router.replace).not.toHaveBeenCalled();
   });
 
-  it('cancel dismisses the delete confirmation without calling the service', () => {
-    const { getByTestId, queryByTestId } = render(<ProfileScreen />);
-    fireEvent.press(getByTestId('account-delete'));
-    fireEvent.press(getByTestId('account-delete-cancel'));
+  it('cancel dismisses the delete confirmation without calling the service', async () => {
+    const { getByTestId, queryByTestId } = await render(<ProfileScreen />);
+    await fireEvent.press(getByTestId('account-delete'));
+    await fireEvent.press(getByTestId('account-delete-cancel'));
 
     expect(queryByTestId('account-delete-confirm')).toBeNull();
     expect(authService.deleteAccount).not.toHaveBeenCalled();

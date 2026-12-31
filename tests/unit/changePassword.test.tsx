@@ -71,24 +71,26 @@ async function renderSignedInAs(providers: string[]) {
   });
   auth.getUser.mockResolvedValue({ data: { user }, error: null });
   useUserStore.getState().setAuthUser(await authService.getSessionUser());
-  return render(<ProfileScreen />);
+  return await render(<ProfileScreen />);
 }
 
 const field = (label: string) => screen.getByLabelText(label);
 const saveButton = () =>
   screen.getByRole('button', { name: 'Save new password' });
 
-function fill(current: string, next: string, confirm: string) {
-  fireEvent.changeText(field('Current password'), current);
-  fireEvent.changeText(field('New password'), next);
-  fireEvent.changeText(field('Confirm new password'), confirm);
+async function fill(current: string, next: string, confirm: string) {
+  await fireEvent.changeText(field('Current password'), current);
+  await fireEvent.changeText(field('New password'), next);
+  await fireEvent.changeText(field('Confirm new password'), confirm);
 }
 
 async function openAndSave(current: string, next: string, confirm: string) {
-  fireEvent.press(screen.getByRole('button', { name: 'Change password' }));
-  fill(current, next, confirm);
+  await fireEvent.press(
+    screen.getByRole('button', { name: 'Change password' }),
+  );
+  await fill(current, next, confirm);
   await act(async () => {
-    fireEvent.press(saveButton());
+    await fireEvent.press(saveButton());
   });
 }
 
@@ -117,8 +119,8 @@ describe('Profile › Change password', () => {
   });
 
   describe('row visibility', () => {
-    it('is hidden when signed out', () => {
-      render(<ProfileScreen />);
+    it('is hidden when signed out', async () => {
+      await render(<ProfileScreen />);
       expect(
         screen.queryByRole('button', { name: 'Change password' }),
       ).toBeNull();
@@ -153,7 +155,9 @@ describe('Profile › Change password', () => {
       await renderSignedInAs(['email']);
       expect(screen.queryByLabelText('Current password')).toBeNull();
 
-      fireEvent.press(screen.getByRole('button', { name: 'Change password' }));
+      await fireEvent.press(
+        screen.getByRole('button', { name: 'Change password' }),
+      );
 
       expect(field('Current password')).toBeTruthy();
       expect(field('New password')).toBeTruthy();
@@ -304,7 +308,7 @@ describe('Profile › Change password', () => {
     expect(saveButton()).toBeDisabled();
     expect(screen.queryByText('Save')).toBeNull(); // spinner in its place
     await act(async () => {
-      fireEvent.press(saveButton());
+      await fireEvent.press(saveButton());
     });
     expect(auth.signInWithPassword).toHaveBeenCalledTimes(1);
 
@@ -317,13 +321,17 @@ describe('Profile › Change password', () => {
 
   it('Cancel closes the form and clears what was typed', async () => {
     await renderSignedInAs(['email']);
-    fireEvent.press(screen.getByRole('button', { name: 'Change password' }));
-    fill(CURRENT, NEW, NEW);
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Change password' }),
+    );
+    await fill(CURRENT, NEW, NEW);
 
-    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByLabelText('Current password')).toBeNull();
 
-    fireEvent.press(screen.getByRole('button', { name: 'Change password' }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Change password' }),
+    );
     expectTypedValues('', '', '');
     expect(auth.signInWithPassword).not.toHaveBeenCalled();
   });
