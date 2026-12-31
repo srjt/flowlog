@@ -14,6 +14,13 @@ import type {
   ExtractionOutput,
   TranscriptionResult,
 } from './types.ts';
+import {
+  answeredModel,
+  DEFAULT_GEMINI_DIAGRAM_MODEL,
+  DEFAULT_GEMINI_FALLBACK_MODEL,
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_FALLBACK_THINKING_LEVEL,
+} from '../../../src/config/geminiModels.ts';
 import type { SentPrompt } from '../../../src/services/promptLog.ts';
 import type { SpecRequest } from '../../../src/visualization/diagramStage.ts';
 
@@ -46,7 +53,7 @@ function aiProvider(): string {
   return envOr('AI_PROVIDER', 'claude');
 }
 function geminiModel(): string {
-  return envOr('GEMINI_MODEL', 'gemini-2.5-flash');
+  return envOr('GEMINI_MODEL', DEFAULT_GEMINI_MODEL);
 }
 
 /**
@@ -77,9 +84,11 @@ function geminiCoachingModel(): string {
  *
  * A slightly worse cue beats no cue. Falling back costs cue quality for one
  * session; failing costs the recording.
+ *
+ * Must accept `thinkingConfig.thinkingLevel` (Gemini 3 or later).
  */
 function geminiFallbackModel(): string {
-  return envOr('GEMINI_FALLBACK_MODEL', 'gemini-2.5-flash');
+  return envOr('GEMINI_FALLBACK_MODEL', DEFAULT_GEMINI_FALLBACK_MODEL);
 }
 
 /**
@@ -91,7 +100,7 @@ function geminiFallbackModel(): string {
  * pictures. It must accept `thinkingConfig.thinkingLevel` (Gemini 3 or later).
  */
 function geminiDiagramModel(): string {
-  return envOr('GEMINI_DIAGRAM_MODEL', 'gemini-helium');
+  return envOr('GEMINI_DIAGRAM_MODEL', DEFAULT_GEMINI_DIAGRAM_MODEL);
 }
 
 /** Transient on the provider's side: worth one retry elsewhere, not a defect. */
@@ -112,11 +121,7 @@ function geminiTranscriptionModel(): string {
  */
 function geminiAudioMime(blobType: string): string {
   const type = (blobType || '').toLowerCase();
-  if (
-    type === 'audio/m4a' ||
-    type === 'audio/x-m4a' ||
-    type === 'audio/mp4'
-  ) {
+  if (type === 'audio/m4a' || type === 'audio/x-m4a' || type === 'audio/mp4') {
     return 'audio/aac';
   }
   return type || 'audio/aac';
@@ -173,7 +178,11 @@ async function whisperTranscribe(
   });
   if (!res.ok) {
     const detail = await safeText(res);
-    console.error('whisper transcription failed:', res.status, detail.slice(0, 500));
+    console.error(
+      'whisper transcription failed:',
+      res.status,
+      detail.slice(0, 500),
+    );
     throw new Error(`Whisper failed: ${res.status} ${detail}`);
   }
   const data = await res.json();
@@ -205,10 +214,7 @@ async function geminiTranscribe(
     'speaker. Omit filler sounds ("um", "uh"). Return ONLY the transcript ' +
     'text — no labels, no timestamps, no commentary.';
   const text = await geminiGenerate(
-    [
-      { text: prompt },
-      { inline_data: { mime_type: mimeType, data: base64 } },
-    ],
+    [{ text: prompt }, { inline_data: { mime_type: mimeType, data: base64 } }],
     4096,
     false,
     // Verbatim transcription wants determinism, not creativity — and it runs
@@ -464,7 +470,8 @@ async function geminiGenerate(
     model?: string;
     temperature?: number;
     /**
-     * Receives the model that actually answered. The prompt log records which
+     * Receives the model that actually answered, from the response's own
+     * `modelVersion`, not the name we asked for. The prompt log records which
      * model produced a cue (#121), and a silent fallback would make that log
      * lie — which is precisely the record used to diagnose a bad cue.
      */
@@ -482,16 +489,17 @@ async function geminiGenerate(
   const fallback = opts.noFallback ? '' : geminiFallbackModel();
 
   // deno-lint-ignore no-explicit-any
-  const generationConfig: any = {
+  const baseConfig: any = {
     maxOutputTokens,
     temperature: opts.temperature ?? 0.4,
   };
-  if (jsonMode) generationConfig.responseMimeType = 'application/json';
+  if (jsonMode) baseConfig.responseMimeType = 'application/json';
   if (opts.thinkingLevel) {
-    generationConfig.thinkingConfig = { thinkingLevel: opts.thinkingLevel };
+    baseConfig.thinkingConfig = { thinkingLevel: opts.thinkingLevel };
   }
 
-  const call = async (model: string) => {
+  // deno-lint-ignore no-explicit-any
+  const call = async (model: string, generationConfig: any) => {
     const url = `${GEMINI_BASE}/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
     return await fetch(url, {
       method: 'POST',
@@ -502,14 +510,17 @@ async function geminiGenerate(
   };
 
   let model = primary;
-  let res = await call(model);
+  let res = await call(model, baseConfig);
 
   if (!res.ok && isTransient(res.status) && fallback && fallback !== primary) {
     console.warn(
       `gemini ${primary} returned ${res.status}; retrying on ${fallback}`,
     );
     model = fallback;
-    res = await call(model);
+    res = await call(model, {
+      ...baseConfig,
+      thinkingConfig: { thinkingLevel: GEMINI_FALLBACK_THINKING_LEVEL },
+    });
   }
 
   if (!res.ok) {
@@ -520,7 +531,14 @@ async function geminiGenerate(
   const data = await res.json();
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) throw new Error('Gemini returned no text content.');
-  opts.onModelUsed?.(model);
+  const answered = answeredModel(data, model);
+  if (answered === model) {
+    console.log(`[flowlog] gemini answered: ${answered}`);
+  } else {
+    // An alias resolving, or a retired name being rerouted (2026-12-01).
+    console.warn(`[flowlog] gemini asked for ${model}, answered: ${answered}`);
+  }
+  opts.onModelUsed?.(answered);
   return text;
 }
 

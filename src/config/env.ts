@@ -6,6 +6,10 @@
  * variable is missing or malformed, so misconfiguration fails fast and loud
  * rather than surfacing as a confusing runtime bug deep in the pipeline.
  */
+import {
+  DEFAULT_GEMINI_DIAGRAM_MODEL,
+  DEFAULT_GEMINI_MODEL,
+} from '@/config/geminiModels';
 
 /* eslint-disable no-restricted-syntax, no-restricted-properties */
 
@@ -203,12 +207,12 @@ function buildEnv(): Env {
     GEMINI_API_KEY: optional('GEMINI_API_KEY'),
     GEMINI_MODEL: optional(
       'EXPO_PUBLIC_GEMINI_MODEL',
-      'gemini-2.5-flash',
+      DEFAULT_GEMINI_MODEL,
       process.env.EXPO_PUBLIC_GEMINI_MODEL,
     ),
     GEMINI_DIAGRAM_MODEL: optional(
       'EXPO_PUBLIC_GEMINI_DIAGRAM_MODEL',
-      'gemini-helium',
+      DEFAULT_GEMINI_DIAGRAM_MODEL,
       process.env.EXPO_PUBLIC_GEMINI_DIAGRAM_MODEL,
     ),
 

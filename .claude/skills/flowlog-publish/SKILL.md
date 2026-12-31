@@ -40,10 +40,10 @@ once, in `scripts/mining/stores.ts`. Today that is `~/flowlog-records-local-all`
 **Why it is not `~/flowlog-records` (#131).** The serving store was
 re-published from the local re-mine. `~/flowlog-records` is the earlier Gemini
 corpus (1,874 records, a 1,637-entry mapping), and the defaults still pointed
-at it, so following these steps would have merged it over production. Nine
-stores exist on the mining machine. The other seven (`-q32`, `-gemma`,
-`-gemfix`, …) are the evidence behind past model comparisons. Leave all of
-them where they are, `~/flowlog-records` included.
+at it, so following these steps would have merged it over production. Leave
+`~/flowlog-records` where it is: several experiment scripts read it. The stores
+behind past model comparisons (`-q32`, `-gemma`, `-gemfix`, …) were archived to
+`~/flowlog-backups/20261230-1603/` and deleted on 2026-12-30.
 
 If the canonical store is missing, every command stops and names the path. It
 is never created empty.

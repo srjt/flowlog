@@ -1,4 +1,5 @@
 import { env } from '@/config/env';
+import { answeredModel } from '@/config/geminiModels';
 import { PIPELINE_CONFIG } from '@/constants/pipelineConfig';
 import type {
   CoachingInput,
@@ -170,7 +171,8 @@ export class GeminiProvider implements IAIProvider {
       );
     }
 
-    const url = `${GEMINI_BASE}/${opts.model ?? this.model}:generateContent?key=${encodeURIComponent(
+    const model = opts.model ?? this.model;
+    const url = `${GEMINI_BASE}/${model}:generateContent?key=${encodeURIComponent(
       this.apiKey,
     )}`;
 
@@ -203,6 +205,10 @@ export class GeminiProvider implements IAIProvider {
     }
 
     const data = (await response.json()) as GeminiResponse;
+    const answered = answeredModel(data, model);
+    if (answered !== model) {
+      logger.warn(`Gemini asked for ${model}, answered: ${answered}`);
+    }
     const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) {
       throw new Error('Gemini returned no text content.');
@@ -239,6 +245,8 @@ export class GeminiProvider implements IAIProvider {
 }
 
 interface GeminiResponse {
+  /** The model that answered, which can differ from the one requested. */
+  modelVersion?: string;
   candidates?: Array<{
     content?: { parts?: Array<{ text?: string }> };
   }>;

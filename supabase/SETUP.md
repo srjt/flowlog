@@ -55,8 +55,11 @@ supabase secrets set GEMINI_API_KEY=AIza...        # your Gemini key
 supabase secrets set TRANSCRIPTION_PROVIDER=whisper # transcription on Whisper ASR
 supabase secrets set OPENAI_API_KEY=sk-...          # key for Whisper (needs credit!)
 supabase secrets set AI_PROVIDER=gemini             # analysis on Gemini
-# optional: supabase secrets set GEMINI_MODEL=gemini-2.5-flash   # text stages
-# optional: supabase secrets set GEMINI_DIAGRAM_MODEL=gemini-helium   # picks a diagram's arrows; Gemini 3 or later
+# optional, defaults in src/config/geminiModels.ts:
+# supabase secrets set GEMINI_MODEL=gemini-3.5-flash-lite       # extraction
+# supabase secrets set GEMINI_COACHING_MODEL=gemini-3.1-pro-preview # writes the cue; unset = GEMINI_MODEL
+# supabase secrets set GEMINI_FALLBACK_MODEL=gemini-3.8-flash   # when a model is down; Gemini 3 or later
+# supabase secrets set GEMINI_DIAGRAM_MODEL=gemini-helium      # picks a diagram's arrows; Gemini 3 or later
 ```
 
 Production runs transcription on **Whisper** (switched 2026-07-10): Gemini's
@@ -71,6 +74,12 @@ extraction/coaching text stages. To fall back to Gemini transcription:
 falls back to GEMINI_MODEL).
 
 Model-name gotchas learned the hard way:
+- **A retired model may not fail.** Google shut `gemini-2.5-flash` down on
+  2026-12-01 and answers its requests with `gemini-3.5-flash-lite`. The only
+  sign is `modelVersion` in the response. The function logs a warning when it
+  differs from the name asked for, and `session_prompts.model` records the
+  model that answered. To check a name: `scripts/diagnose-gemini.sh <model>`.
+  Shutdown dates: https://aistudio.google.com/docs/deprecations
 - Use Gemini's `-latest` ALIASES, not pinned versions: Google retires pinned
   models for new API users (gemini-2.5-pro 404s with "no longer available to
   new users" even though it still appears in the models LIST endpoint).

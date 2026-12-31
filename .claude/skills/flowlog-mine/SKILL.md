@@ -41,9 +41,9 @@ deleted (see the flowlog-publish skill, #131).
 - If the canonical store is missing, the commands stop and name the path
   rather than creating an empty one.
 - **Experiments go in their own directory**: `--out ~/flowlog-records-<name>`.
-  An explicit `--out` to a new directory is created as before. The existing
-  experiment stores (`-q32`, `-gemma`, `-gemfix`, …) are the evidence behind
-  past comparisons, so leave them in place.
+  An explicit `--out` to a new directory is created as before. The stores
+  behind past comparisons (`-q32`, `-gemma`, `-gemfix`, …) were archived to
+  `~/flowlog-backups/20261230-1603/` and deleted on 2026-12-30.
 
 ## 1. Dry run first — always
 

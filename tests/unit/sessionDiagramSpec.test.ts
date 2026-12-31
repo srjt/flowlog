@@ -16,6 +16,7 @@
  * The client reference pipeline runs for real in
  * `tests/integration/FlowlogPipeline.test.ts`.
  */
+import { DEFAULT_GEMINI_DIAGRAM_MODEL } from '@/config/geminiModels';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -251,8 +252,10 @@ describe('the server call (_shared/ai.ts)', () => {
   });
 
   it('defaults to the same model as the client', () => {
-    const server = AI.match(/'GEMINI_DIAGRAM_MODEL', '([^']+)'/)?.[1];
-    expect(server).toBe(env.GEMINI_DIAGRAM_MODEL);
+    expect(AI).toContain(
+      "envOr('GEMINI_DIAGRAM_MODEL', DEFAULT_GEMINI_DIAGRAM_MODEL)",
+    );
+    expect(env.GEMINI_DIAGRAM_MODEL).toBe(DEFAULT_GEMINI_DIAGRAM_MODEL);
   });
 
   // Default thinking takes longer than the deadline.
