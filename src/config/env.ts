@@ -120,6 +120,8 @@ export interface Env {
   OPENAI_CHAT_API_KEY: string;
   GEMINI_API_KEY: string;
   GEMINI_MODEL: string;
+  /** Picks a diagram's arrows; Gemini 3 or later. */
+  GEMINI_DIAGRAM_MODEL: string;
 
   // Payments
   REVENUECAT_API_KEY_IOS: string;
@@ -203,6 +205,11 @@ function buildEnv(): Env {
       'EXPO_PUBLIC_GEMINI_MODEL',
       'gemini-2.5-flash',
       process.env.EXPO_PUBLIC_GEMINI_MODEL,
+    ),
+    GEMINI_DIAGRAM_MODEL: optional(
+      'EXPO_PUBLIC_GEMINI_DIAGRAM_MODEL',
+      'gemini-helium',
+      process.env.EXPO_PUBLIC_GEMINI_DIAGRAM_MODEL,
     ),
 
     REVENUECAT_API_KEY_IOS: optional('REVENUECAT_API_KEY_IOS'),

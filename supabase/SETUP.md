@@ -56,6 +56,7 @@ supabase secrets set TRANSCRIPTION_PROVIDER=whisper # transcription on Whisper A
 supabase secrets set OPENAI_API_KEY=sk-...          # key for Whisper (needs credit!)
 supabase secrets set AI_PROVIDER=gemini             # analysis on Gemini
 # optional: supabase secrets set GEMINI_MODEL=gemini-2.5-flash   # text stages
+# optional: supabase secrets set GEMINI_DIAGRAM_MODEL=gemini-helium   # picks a diagram's arrows; Gemini 3 or later
 ```
 
 Production runs transcription on **Whisper** (switched 2026-07-10): Gemini's

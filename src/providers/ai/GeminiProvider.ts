@@ -15,8 +15,8 @@ import { logger } from '@/utils/logger';
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const EXTRACTION_COST_PER_CALL = 0.003;
 const COACHING_COST_PER_CALL = 0.002;
-/** Estimate: a ~2k-token prompt and a short JSON answer (#135). */
-const DIAGRAM_SPEC_COST_PER_CALL = 0.001;
+/** Measured on `gemini-helium`, 2026-12-30: ~2k tokens in, ~500 out (#135). */
+const DIAGRAM_SPEC_COST_PER_CALL = 0.007;
 /**
  * Generous for a short answer, because a thinking model spends part of this
  * budget before it writes, and running out yields no text (#135).
@@ -34,18 +34,22 @@ RETRY — the previous cue was rejected for being too long, too generic, or too 
  * query param (browser-compatible — works from the web client in the local test
  * pipeline). Requests `responseMimeType: application/json` so Gemini returns the
  * strict JSON our prompts ask for. Holds no sport logic; the sport context
- * supplies the prompts. Model is configurable via `EXPO_PUBLIC_GEMINI_MODEL`.
+ * supplies the prompts. Models are configurable via `EXPO_PUBLIC_GEMINI_MODEL`
+ * and, for diagrams, `EXPO_PUBLIC_GEMINI_DIAGRAM_MODEL`.
  */
 export class GeminiProvider implements IAIProvider {
   private readonly apiKey: string;
   private readonly model: string;
+  private readonly diagramModel: string;
 
   constructor(
     apiKey: string = env.GEMINI_API_KEY,
     model: string = env.GEMINI_MODEL,
+    diagramModel: string = env.GEMINI_DIAGRAM_MODEL,
   ) {
     this.apiKey = apiKey;
     this.model = model;
+    this.diagramModel = diagramModel;
   }
 
   async isAvailable(): Promise<boolean> {
@@ -115,9 +119,10 @@ export class GeminiProvider implements IAIProvider {
    * Cue -> spec (#135). Never throws: any failure, including the deadline,
    * resolves to null and the stage records `unavailable`.
    *
-   * Runs on this provider's model, which is also the extraction model: a spec
-   * is a structured-field task, like extraction, not cue writing. Mirrors
-   * `generateDiagramSpec` in `supabase/functions/_shared/ai.ts`.
+   * Runs on its own model, with thinking set to `low`: at its default the
+   * model takes about 13 s, past the stage's deadline. Mirrors
+   * `generateDiagramSpec` in `supabase/functions/_shared/ai.ts`, which has the
+   * measurements behind the choice.
    *
    * JSON mode only. `input.schema` is NOT sent as `responseSchema`: that field
    * takes a restricted OpenAPI subset which rejects `additionalProperties`,
@@ -131,6 +136,8 @@ export class GeminiProvider implements IAIProvider {
     const timer = setTimeout(() => controller.abort(), input.timeoutMs);
     try {
       const text = await this.complete(input.prompt, DIAGRAM_SPEC_MAX_TOKENS, {
+        model: this.diagramModel,
+        thinkingLevel: 'low',
         signal: controller.signal,
         // A spec is a classification of the cue onto named roles. The same
         // cue should give the same spec, which the re-render A/B (#15) needs.
@@ -150,7 +157,12 @@ export class GeminiProvider implements IAIProvider {
   private async complete(
     prompt: string,
     maxOutputTokens: number,
-    opts: { signal?: AbortSignal; temperature?: number } = {},
+    opts: {
+      model?: string;
+      thinkingLevel?: 'low';
+      signal?: AbortSignal;
+      temperature?: number;
+    } = {},
   ): Promise<string> {
     if (!(await this.isAvailable())) {
       throw new Error(
@@ -158,7 +170,7 @@ export class GeminiProvider implements IAIProvider {
       );
     }
 
-    const url = `${GEMINI_BASE}/${this.model}:generateContent?key=${encodeURIComponent(
+    const url = `${GEMINI_BASE}/${opts.model ?? this.model}:generateContent?key=${encodeURIComponent(
       this.apiKey,
     )}`;
 
@@ -173,6 +185,9 @@ export class GeminiProvider implements IAIProvider {
             responseMimeType: 'application/json',
             maxOutputTokens,
             temperature: opts.temperature ?? 0.4,
+            ...(opts.thinkingLevel
+              ? { thinkingConfig: { thinkingLevel: opts.thinkingLevel } }
+              : {}),
           },
         }),
         signal: opts.signal,

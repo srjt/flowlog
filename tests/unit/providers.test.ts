@@ -351,17 +351,20 @@ describe.each([
 });
 
 describe('GeminiProvider.generateDiagramSpec request', () => {
-  it('uses the configured model in JSON mode, at temperature 0, with no native schema', async () => {
+  it('uses the diagram model in JSON mode, at temperature 0 and low thinking, with no native schema', async () => {
     mockFetchJson(geminiTextResponse(SPEC_TEXT));
-    await new GeminiProvider('key', 'extraction-model').generateDiagramSpec(
-      specRequest,
-    );
+    await new GeminiProvider(
+      'key',
+      'extraction-model',
+      'diagram-model',
+    ).generateDiagramSpec(specRequest);
     const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
-    expect(url).toContain('/extraction-model:generateContent');
+    expect(url).toContain('/diagram-model:generateContent');
     const body = JSON.parse(init.body);
     expect(body.generationConfig).toMatchObject({
       responseMimeType: 'application/json',
       temperature: 0,
+      thinkingConfig: { thinkingLevel: 'low' },
     });
     // Unverified against the live API, and its schema subset rejects
     // `additionalProperties`: the prompt and the validator are the floor.
@@ -374,9 +377,16 @@ describe('GeminiProvider.generateDiagramSpec request', () => {
         '{"cue":"Trap a wrist first.","targetPosition":"Turtle","confidenceScore":0.8,"isGeneric":false}',
       ),
     );
-    await new GeminiProvider('key').generateCoachingCue(coachingInput);
-    const [, init] = (global.fetch as jest.Mock).mock.calls[0];
-    expect(JSON.parse(init.body).generationConfig.temperature).toBe(0.4);
+    await new GeminiProvider(
+      'key',
+      'extraction-model',
+      'diagram-model',
+    ).generateCoachingCue(coachingInput);
+    const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
+    expect(url).toContain('/extraction-model:generateContent');
+    const config = JSON.parse(init.body).generationConfig;
+    expect(config.temperature).toBe(0.4);
+    expect(config).not.toHaveProperty('thinkingConfig');
     expect(init.signal).toBeUndefined();
   });
 });

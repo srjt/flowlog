@@ -82,6 +82,18 @@ function geminiFallbackModel(): string {
   return envOr('GEMINI_FALLBACK_MODEL', 'gemini-2.5-flash');
 }
 
+/**
+ * The model that picks a diagram's arrows from a cue.
+ *
+ * Pinned on its own because the choice was measured on its own. On 18 unseen
+ * cues, 4 tries each (2026-12-30), Helium answered 63 of 72 fully right; the
+ * model behind `gemini-2.5-flash` managed 54, and drew twice as many wrong
+ * pictures. It must accept `thinkingConfig.thinkingLevel` (Gemini 3 or later).
+ */
+function geminiDiagramModel(): string {
+  return envOr('GEMINI_DIAGRAM_MODEL', 'gemini-helium');
+}
+
 /** Transient on the provider's side: worth one retry elsewhere, not a defect. */
 function isTransient(status: number): boolean {
   return status === 429 || status === 500 || status === 502 || status === 503;
@@ -360,9 +372,11 @@ export async function generateCoaching(
  * returns null, and the stage records `unavailable`. Mirrors
  * `IAIProvider.generateDiagramSpec` on the client.
  *
- * Runs on the EXTRACTION model (`GEMINI_MODEL`), not `GEMINI_COACHING_MODEL`:
- * a spec is a structured-field task like extraction, not cue writing, and the
- * coaching path is left exactly as it was. No new env var.
+ * On Gemini it runs on its own model (`GEMINI_DIAGRAM_MODEL`), so extraction
+ * and coaching are left exactly as they were. Thinking is set to `low`: at its
+ * default the model takes about 13 s, past the stage's deadline. There is no
+ * fallback model: a weaker one draws more wrong pictures, and a wrong picture
+ * is worse than the cue as text.
  *
  * ── Why JSON mode and not a native schema ──
  * `request.schema` is NOT sent. Gemini's `responseSchema` takes a restricted
@@ -386,7 +400,9 @@ export async function generateDiagramSpec(
     // text at all.
     return aiProvider() === 'gemini'
       ? await geminiGenerate([{ text: request.prompt }], 8192, true, {
-          model: geminiModel(),
+          model: geminiDiagramModel(),
+          thinkingLevel: 'low',
+          noFallback: true,
           // The same cue should give the same spec: it is a classification
           // onto named roles, and the re-render A/B (#15) compares specs.
           temperature: 0,
@@ -455,11 +471,15 @@ async function geminiGenerate(
     onModelUsed?: (model: string) => void;
     /** Aborts the request, fallback included (the spec stage's deadline). */
     signal?: AbortSignal;
+    /** How much a thinking model may think. Omitted: the model's default. */
+    thinkingLevel?: 'low';
+    /** Fail on a transient error instead of retrying on the fallback model. */
+    noFallback?: boolean;
   } = {},
 ): Promise<string> {
   const apiKey = requireSecret('GEMINI_API_KEY');
   const primary = opts.model ?? geminiModel();
-  const fallback = geminiFallbackModel();
+  const fallback = opts.noFallback ? '' : geminiFallbackModel();
 
   // deno-lint-ignore no-explicit-any
   const generationConfig: any = {
@@ -467,6 +487,9 @@ async function geminiGenerate(
     temperature: opts.temperature ?? 0.4,
   };
   if (jsonMode) generationConfig.responseMimeType = 'application/json';
+  if (opts.thinkingLevel) {
+    generationConfig.thinkingConfig = { thinkingLevel: opts.thinkingLevel };
+  }
 
   const call = async (model: string) => {
     const url = `${GEMINI_BASE}/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
