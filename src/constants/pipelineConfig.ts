@@ -1,4 +1,5 @@
 import { env } from '@/config/env';
+import { GROUNDING_ROLLOUT } from '@/sports/experiment';
 
 /**
  * Pipeline tuning constants. Values that affect behaviour are sourced from
@@ -46,14 +47,10 @@ export const PIPELINE_CONFIG = {
    */
   minTranscriptWords: 8,
   /**
-   * Share of eligible sessions that receive grounded cues (#57).
-   *
-   * Only sessions that actually have matching records are eligible, so the
-   * remainder become the control arm — "had records, withheld them" — which is
-   * the counterfactual the comparison needs. Raise toward 1 once the experiment
-   * shows grounding wins; drop to 0 to disable grounding without a revert.
+   * Share of eligible sessions that receive grounded cues (#57). The edge
+   * function's own number, not a copy: this said 0.5 while production ran at 1.
    */
-  groundingRollout: 0.5,
+  groundingRollout: GROUNDING_ROLLOUT,
 } as const;
 
 /**

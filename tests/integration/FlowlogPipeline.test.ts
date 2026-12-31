@@ -673,20 +673,16 @@ describe('FlowlogPipeline — grounded/withheld experiment', () => {
     expect(a.storage.saved[0]?.grounding).toBe(b.storage.saved[0]?.grounding);
   });
 
-  it('withholds records without injecting them, but remembers it could have', async () => {
-    // The control arm has to be distinguishable from "never had records", or
-    // the two arms are not comparable.
+  it('by default sends no records to the model, but remembers it could have', async () => {
+    // No rollout passed, so this is the production setting (ADR 0012).
     const { ai, storage, pipeline } = build([rec('side-control-bottom')]);
     await pipeline.run({ ...input, clientSessionId: 'k' });
     const saved = storage.saved[0];
-    if (saved?.grounding === 'withheld') {
-      expect(saved.groundingRecords).toBe(0);
-      expect(saved.groundingAvailable).toBeGreaterThan(0);
-      expect(ai.lastCoachingInput?.groundingRecords).toEqual([]);
-    } else {
-      expect(saved?.groundingRecords).toBeGreaterThan(0);
-      expect(ai.lastCoachingInput?.groundingRecords?.length).toBeGreaterThan(0);
-    }
+    expect(saved?.grounding).toBe('withheld');
+    expect(saved?.groundingRecords).toBe(0);
+    expect(saved?.groundingRecordIds).toEqual([]);
+    expect(saved?.groundingAvailable).toBe(1);
+    expect(ai.lastCoachingInput?.groundingRecords).toEqual([]);
   });
 
   it('keeps sessions with no records out of the experiment', async () => {
@@ -1054,6 +1050,22 @@ describe('FlowlogPipeline — reanalyze grounding provenance (#117)', () => {
     // records behind the old one.
     expect(update.groundingRecordIds).toEqual(['rec-side-control-bottom']);
     expect(update.groundingCandidates).toBe(1);
+  });
+
+  it('grounds nothing when switched off, even if the first run was grounded', async () => {
+    const { ai, storage, pipeline } = groundedPipeline(0);
+
+    await pipeline.reanalyze({
+      ...reanalyzeArgs,
+      existingGrounding: 'grounded',
+    });
+
+    expect(ai.lastCoachingInput?.groundingRecords ?? []).toHaveLength(0);
+    const { update } = storage.updated[0]!;
+    expect(update.grounding).toBe('withheld');
+    expect(update.groundingRecords).toBe(0);
+    // Cleared, or feedback on the new Cue is credited to the old records.
+    expect(update.groundingRecordIds).toEqual([]);
   });
 
   // The arm is a fact on the row, not a new draw. Re-drawing could move a

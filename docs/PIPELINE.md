@@ -29,6 +29,10 @@ to Storage and invokes the function.
 same stages, fully unit-tested with mocked providers. The edge function mirrors
 it. When you change pipeline behaviour, change both and keep the tests green.
 
+**Grounding is switched off** (`GROUNDING_ROLLOUT = 0` in
+`src/sports/experiment.ts`, ADR 0012). Records are still looked up and counted,
+but none reaches the coaching prompt, on a new session or a re-analysis.
+
 **The mirror is hand-maintained, and it has already drifted once.** Grounding
 was added to the client providers and to the edge function's *signature*, but
 the edge function never filled `{{GROUNDING}}` — so for every production

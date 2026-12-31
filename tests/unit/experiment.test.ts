@@ -1,3 +1,4 @@
+import { PIPELINE_CONFIG } from '@/constants/pipelineConfig';
 import { assignGrounding, GROUNDING_ROLLOUT } from '@/sports/experiment';
 
 describe('assignGrounding', () => {
@@ -36,15 +37,16 @@ describe('assignGrounding', () => {
     expect(on.inject).toBe(7);
   });
 
-  it('splits roughly evenly at the default rollout', () => {
+  it('gives each arm roughly its share', () => {
     const arms = Array.from(
       { length: 2000 },
-      (_, i) => assignGrounding(`session-${i}`, 5).outcome,
+      (_, i) =>
+        assignGrounding(`session-${i}`, 5, { hasPosition: true, rollout: 0.5 })
+          .outcome,
     );
-    const grounded = arms.filter((a) => a === 'grounded').length;
-    const share = grounded / arms.length;
-    expect(share).toBeGreaterThan(GROUNDING_ROLLOUT - 0.06);
-    expect(share).toBeLessThan(GROUNDING_ROLLOUT + 0.06);
+    const share = arms.filter((a) => a === 'grounded').length / arms.length;
+    expect(share).toBeGreaterThan(0.44);
+    expect(share).toBeLessThan(0.56);
   });
 
   it('honours a rollout of 0 and 1 exactly', () => {
@@ -59,8 +61,7 @@ describe('assignGrounding', () => {
   it('splits sessions across arms when a holdout is configured', () => {
     // Explicit rollout, not the production constant. The property under test
     // is that the hash DISTRIBUTES — that stays true and stays worth guarding
-    // even though the experiment concluded at a rollout of 1, because a future
-    // holdout (0.9, say) depends on it.
+    // even though grounding is off, because a future holdout depends on it.
     const arms = new Set(
       Array.from(
         { length: 50 },
@@ -72,13 +73,26 @@ describe('assignGrounding', () => {
     expect(arms.size).toBeGreaterThan(1);
   });
 
-  it('grounds every eligible session at the concluded rollout', () => {
-    // The experiment is over: no eligible session should be withheld now.
-    const outcomes = Array.from(
-      { length: 50 },
-      (_, i) => assignGrounding(`s${i}`, 3).outcome,
-    );
-    expect(new Set(outcomes)).toEqual(new Set(['grounded']));
+  it('grounds nobody in production (ADR 0012)', () => {
+    expect(GROUNDING_ROLLOUT).toBe(0);
+    // One number for both runtimes. The reference pipeline used to keep its own.
+    expect(PIPELINE_CONFIG.groundingRollout).toBe(GROUNDING_ROLLOUT);
+    for (let i = 0; i < 50; i++) {
+      expect(assignGrounding(`s${i}`, 3)).toEqual({
+        outcome: 'withheld',
+        inject: 0,
+        available: 3,
+      });
+    }
+  });
+
+  it('stays off when re-analysing a session that was grounded before', () => {
+    // The live re-analysis call: no rollout passed, the row's old arm inherited.
+    const out = assignGrounding('any-key', 9, {
+      hasPosition: true,
+      inheritedArm: 'grounded',
+    });
+    expect(out).toEqual({ outcome: 'withheld', inject: 0, available: 9 });
   });
 });
 
@@ -88,10 +102,14 @@ describe('assignGrounding — an inherited arm (#117)', () => {
   // session between arms — the same corruption a retry would cause, which the
   // determinism test above exists to prevent.
   it('honours an inherited grounded arm regardless of the draw', () => {
-    // rollout 0 would otherwise withhold from every session.
+    // This key draws `withheld` at this rollout, so only the arm grounds it.
+    expect(
+      assignGrounding('any-key', 9, { hasPosition: true, rollout: 1e-9 })
+        .outcome,
+    ).toBe('withheld');
     const out = assignGrounding('any-key', 9, {
       hasPosition: true,
-      rollout: 0,
+      rollout: 1e-9,
       inheritedArm: 'grounded',
     });
     expect(out.outcome).toBe('grounded');
@@ -118,10 +136,12 @@ describe('assignGrounding — an inherited arm (#117)', () => {
     // key cannot be reconstructed for rows whose request omitted sessionDate.
     const a = assignGrounding('key-one', 4, {
       hasPosition: true,
+      rollout: 1,
       inheritedArm: 'withheld',
     });
     const b = assignGrounding('key-two', 4, {
       hasPosition: true,
+      rollout: 1,
       inheritedArm: 'withheld',
     });
     expect(a).toEqual(b);
@@ -147,9 +167,13 @@ describe('assignGrounding — an inherited arm (#117)', () => {
   it.each(['no_position', 'no_records', 'declined', '', null, undefined])(
     'falls through to a fresh draw for a non-arm value (%s)',
     (inherited) => {
-      const fresh = assignGrounding('stable-key', 6, { hasPosition: true });
+      const fresh = assignGrounding('stable-key', 6, {
+        hasPosition: true,
+        rollout: 0.5,
+      });
       const withNonArm = assignGrounding('stable-key', 6, {
         hasPosition: true,
+        rollout: 0.5,
         inheritedArm: inherited as string | null,
       });
       expect(withNonArm).toEqual(fresh);
