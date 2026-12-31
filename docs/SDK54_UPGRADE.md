@@ -18,7 +18,8 @@ the supported fix.
   with `{ bundleMode: true }` — see the physical-iOS-26 crash section below.
 - `app.json`: `newArchEnabled: true` (Reanimated 4 requires New Arch);
   `updates.enabled: false` kept for now.
-- `eas.json`: build `node` → `20.19.4` (SDK 54 minimum); iOS `image: latest`.
+- `eas.json`: build `node` → `20.19.4` (SDK 54 minimum); iOS `image: sdk-54`
+  (was `latest` until build 33; see the end of this file).
 - `GeminiTranscriptionProvider.ts`: import from `expo-file-system/legacy`
   (the classic `readAsStringAsync`/`EncodingType` API moved there in SDK 54).
 - `CLAUDE.md`: toolchain note updated; ADR 0009 superseded (marked deprecated).
@@ -706,3 +707,20 @@ rm -rf patches   # removes the metro bundle-mode SHA-1 patch and the
   change — runtimeVersion policy is `appVersion`, so a bump targets a runtime
   no shipped build has and testers silently stop receiving updates.
 - Plan the `expo-av` → `expo-audio` migration before SDK 55 (av is removed there).
+
+## Build 33 — `image: latest` moved to Xcode 27 and broke the build
+
+Build 33 (2026-12-31) failed in "Run fastlane" with no code change to blame:
+
+    IPHONEOS_DEPLOYMENT_TARGET is set to 13.4, but the range of supported
+    deployment target versions is 15.0 to 27.1.x (RNCAsyncStorage_resources)
+    ... is set to 12.0 ... (ReachabilitySwift)
+
+EAS's `latest` alias had moved to Xcode 27.1, which rejects those pods. Raising
+their targets would not be enough: per Expo's image docs, an app built on an
+Xcode 27 image launches on iOS 27 only if it uses the UIKit scene life cycle,
+and older SDKs should use their `sdk-` alias.
+
+So `eas.json` pins `sdk-54` (Xcode 26.0). Do not go back to `latest` on SDK 54.
+Apple's minimum is Xcode 26 / the iOS 26 SDK (since 2026-04-28). When Apple
+raises that, move to a newer Expo SDK and its matching alias together.
