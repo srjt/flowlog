@@ -20,6 +20,7 @@ import {
 } from '@/visualization/keypoints';
 import { rankViews, renderPose, type DiagramPose } from '@/visualization/poses';
 import { renderForceDiagram } from '@/visualization/renderer';
+import { buildSpecPrompt } from '@/visualization/specStage';
 import type { SvgElement } from '@/visualization/svg';
 import { APPROVED_CUES } from '../fixtures/forceDiagram/approvedCues';
 
@@ -220,6 +221,26 @@ describe('push, pull and pressure on the poses', () => {
     ).toBeGreaterThan(0.99);
   });
 
+  it('points two squeezing knees at each other, not down the legs', () => {
+    // The shield's chest line sent one of these at the feet.
+    const { tree } = draw(
+      'closed-guard-bottom',
+      ['left', 'right'].map((s) => ({
+        type: 'force',
+        anchor: `your_${s}_knee`,
+        relation: { toward: 'opp_hip' },
+      })),
+    );
+    const [l, r] = having(tree, 'data-fd-dir').map(dirOf) as [Vec, Vec];
+    const { base } = poseOf('closed-guard-bottom').views[0];
+    const [lk, rk] = ['l_knee', 'r_knee'].map((k) => joint(base, 'you', k)) as [
+      Vec,
+      Vec,
+    ];
+    expect(cosine(l, lk, rk)).toBeGreaterThan(0.9);
+    expect(cosine(r, rk, lk)).toBeGreaterThan(0.9);
+  });
+
   it('never points a far push away from what it names', () => {
     for (const { view } of VIEWS)
       for (const anchor of Object.keys(view.base.drives ?? {}))
@@ -287,6 +308,29 @@ describe('a drive', () => {
       'drives.your_hip.through: not "anchor" or "target"',
     ]);
     expect(errors([])).toEqual(['drives: not an object']);
+  });
+});
+
+describe('what a contact touches', () => {
+  const base = poseOf('de-la-riva-bottom').views[0].base;
+  it('survives parsing and reaches the prompt beside its role', () => {
+    const p = parseBase(base);
+    expect(p.ok && p.base.touches).toEqual(base.touches);
+    expect(buildSpecPrompt(base, 'x')).toContain(
+      '- your_right_hand_grip (gripping the ankle of their lead leg, the left)\n',
+    );
+  });
+  it('must name a role, in one line', () => {
+    const errors = (touches: unknown) => {
+      const p = parseBase({ ...base, touches });
+      return p.ok ? [] : p.errors;
+    };
+    expect(errors({ nobody: 'x' })).toEqual(['touches.nobody: no such role']);
+    for (const bad of ['', ' ', 'a\nb', 3])
+      expect(errors({ your_hip: bad })).toEqual([
+        'touches.your_hip: not one line of text',
+      ]);
+    expect(errors([])).toEqual(['touches: not an object']);
   });
 });
 

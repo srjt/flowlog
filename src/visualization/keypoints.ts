@@ -98,6 +98,12 @@ export interface DiagramBase {
    * target.
    */
   drives?: Record<string, Drive>;
+  /**
+   * Role name -> what that contact is on, in words: "gripping their lead
+   * ankle". Told to the spec model, which cannot otherwise know which hand
+   * holds the ankle a cue says to pull.
+   */
+  touches?: Record<string, string>;
 }
 
 const hasOwn = (o: object, k: string): boolean =>
@@ -415,6 +421,21 @@ export function parseBase(input: unknown): BaseParse {
       }
     }
 
+    let touches: DiagramBase['touches'];
+    if (input.touches !== undefined) {
+      if (!isRecord(input.touches)) errors.push('touches: not an object');
+      else {
+        touches = {};
+        for (const [name, raw] of Object.entries(input.touches)) {
+          if (!hasOwn(roles, name))
+            errors.push(`touches.${name}: no such role`);
+          else if (typeof raw !== 'string' || !/^[^\r\n]*\S[^\r\n]*$/.test(raw))
+            errors.push(`touches.${name}: not one line of text`);
+          else touches[name] = raw;
+        }
+      }
+    }
+
     if (errors.length > 0 || !people.you || !people.opp)
       return { ok: false, errors };
     const base: DiagramBase = {
@@ -426,6 +447,7 @@ export function parseBase(input: unknown): BaseParse {
     if (typeof input.view === 'string') base.view = input.view;
     if (typeof input.youAre === 'string') base.youAre = input.youAre;
     if (drives) base.drives = drives;
+    if (touches) base.touches = touches;
     return { ok: true, base };
   } catch {
     // Exotic input (a throwing getter, a proxy). Not a usable base.

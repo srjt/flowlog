@@ -35,7 +35,7 @@ import type { PersonId } from './keypoints.ts';
  * alongside every spec (never inside it) so a diagram states which grammar
  * produced it. Bump on any change to `PRIMITIVES`.
  */
-export const GRAMMAR_VERSION = '0.2.0';
+export const GRAMMAR_VERSION = '0.2.1';
 
 /** Version of the spec envelope itself (`{ specVersion, base, annotations }`). */
 export const SPEC_VERSION = 1;
@@ -131,7 +131,8 @@ export const PRIMITIVES: Readonly<Record<PrimitiveName, PrimitiveSpec>> = {
     describe:
       'A PUSH: you drive a limb or body part into something. ' +
       'anchor = the part that pushes; relation.toward = what it pushes INTO, never a point on your own body. ' +
-      '"Push their hip away" is your foot toward their hip. For anything drawn toward you, use pull.',
+      '"Push their hip away" is your foot toward their hip. For anything drawn toward you, use pull. ' +
+      'For a limb that digs, squeezes or clamps where it already is, use pressure.',
   },
   pull: {
     arity: 1,
@@ -142,7 +143,8 @@ export const PRIMITIVES: Readonly<Record<PrimitiveName, PrimitiveSpec>> = {
     },
     describe:
       'A PULL: something is drawn toward you. ' +
-      'anchor = the part being pulled or, if that part has no role, the hand gripping it. A foot or hook is the anchor only when the cue says the foot or hook does the pulling; ' +
+      'anchor = the body part the cue says is pulled. If the cue names their head, shoulders or knee and it is a listed role, that role is the anchor, even when your hands are holding something else. ' +
+      'Only if that part has no role (a sleeve, a collar, an ankle), use the hand gripping it. A foot, heel or hook is the anchor only when the cue says it does the pulling; pulling an ankle, sleeve or collar is always a hand; ' +
       'relation.toward = the point on YOUR body it comes to, never a point on the opponent.',
   },
   rotation: {
@@ -159,15 +161,16 @@ export const PRIMITIVES: Readonly<Record<PrimitiveName, PrimitiveSpec>> = {
     arity: 1,
     relation: { requirement: 'none', kinds: [] },
     describe:
-      'Concentrated pressure into a single contact point, e.g. a chest bearing down. ' +
-      'anchor = the contact point. No direction.',
+      'Pressure held at a contact point without moving it: a chest bearing down, a heel or hook digging in, knees squeezing, pinching or clamping. ' +
+      'anchor = the part that presses. One annotation per limb, so both knees squeezing is two. No direction.',
   },
   frame: {
     arity: 1,
     relation: { requirement: 'optional', kinds: ['away_from'] },
     describe:
       'A rigid strut that holds distance. anchor = the framing limb; ' +
-      'relation.away_from = what it holds off (optional).',
+      'relation.away_from = what it holds off (optional). ' +
+      'Never for a limb the cue tells you to push, drive or shove with: that is force, even when it is called a shield or a frame.',
   },
   base: {
     arity: 1,
@@ -183,7 +186,7 @@ export const PRIMITIVES: Readonly<Record<PrimitiveName, PrimitiveSpec>> = {
       notOwnedBy: 'opp',
     },
     describe:
-      "The OPPONENT's force being blocked. anchor = where you block it; the relation says which way THEY are trying to go, " +
+      'The OPPONENT\'s force being blocked, only when blocking it is what the cue tells you to do. "Preventing their push" after another action is that action\'s result, not a counter. anchor = where you block it; the relation says which way THEY are trying to go, ' +
       'always named by a point on YOUR body: toward it if they press into you, away_from it if they pull back, posture up or stand.',
   },
   grip: {
@@ -202,7 +205,8 @@ export const PRIMITIVES: Readonly<Record<PrimitiveName, PrimitiveSpec>> = {
     arity: 1,
     relation: { requirement: 'required', kinds: ['toward'] },
     describe:
-      'A path a limb or body should travel. anchor = what moves; relation.toward = the destination role.',
+      'A path a limb or body should travel. anchor = what moves; relation.toward = the destination role. ' +
+      'Only when the cue names that destination; "hip escape" or "make space" names none, so leave it out.',
   },
 };
 

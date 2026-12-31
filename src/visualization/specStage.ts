@@ -36,9 +36,12 @@ import type { ValidatedSpec } from './validateSpec.ts';
  * drops its "pick the closest role" instruction in favour of an explicit empty
  * answer, adds the per-primitive schema, and takes the persona as input. 0.3.0
  * makes the model say who the cue is for before it annotates, tells it which
- * player `you` is, and forbids standing in one body part for another.
+ * player `you` is, and forbids standing in one body part for another. 0.4.0
+ * separates what the cue tells you to DO from the result it hopes for, and asks
+ * for every action that can be placed: the model lists the cue's actions first
+ * (`actions`), and annotates only from that list. Roles say what they touch.
  */
-export const SPEC_PROMPT_VERSION = '0.3.0';
+export const SPEC_PROMPT_VERSION = '0.4.0';
 
 /**
  * The wrong-player check: who would carry the cue out. Asked for in every
@@ -118,6 +121,22 @@ export function buildSpecSchema(base: DiagramBase): JsonSchema {
     type: 'object',
     properties: {
       cueFor: { type: 'string', enum: [...CUE_FOR] },
+      actions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            do: { type: 'string', description: "The cue's own words." },
+            part: {
+              type: 'string',
+              description: 'The body part that acts or is pulled.',
+            },
+            role: { type: 'string', enum: [...roleNames(base), 'none'] },
+          },
+          required: ['do', 'part', 'role'],
+          additionalProperties: false,
+        },
+      },
       specVersion: { type: 'integer', enum: [SPEC_VERSION] },
       base: { type: 'string', enum: [base.id] },
       annotations: {
@@ -126,7 +145,7 @@ export function buildSpecSchema(base: DiagramBase): JsonSchema {
         items: { anyOf: variants },
       },
     },
-    required: ['cueFor', 'specVersion', 'base', 'annotations'],
+    required: ['cueFor', 'actions', 'specVersion', 'base', 'annotations'],
     additionalProperties: false,
   };
 }
@@ -147,7 +166,10 @@ export function buildSpecPrompt(
 ): string {
   const expert = opts.expert?.trim() || 'an expert coach';
   const roles = roleNames(base)
-    .map((r) => `- ${r}`)
+    .map((r) => {
+      const on = base.touches?.[r];
+      return on ? `- ${r} (${on})` : `- ${r}`;
+    })
     .join('\n');
   return `You are ${expert} annotating a mechanical force diagram.
 
@@ -167,18 +189,26 @@ WHO THE CUE IS FOR ("cueFor"):
 - "unclear": you cannot tell.
 Unless it is "you", return an empty "annotations" array. Never re-aim the other player's instruction at "you".
 
+THE ACTIONS ("actions"), listed before you annotate:
+- One entry per limb per thing the cue tells "you" to do, so "both feet" or "your knees" is two entries. "do" = the cue's own words, "part" = the body part the cue says acts (for a pull, the part that is pulled), "role" = the role for that part, or "none".
+- A contact role is that limb where it touches: a role such as your_left_foot_frame or your_left_foot_hook IS your left foot, heel or hook.
+- Something held that has no role of its own (an ankle, a sleeve, a collar) takes the role of the hand that is gripping it, as the roles list says.
+- A part with neither, such as "your core", is "none".
+- Leave out results and reasons: "to break posture", "preventing their push", "so they fall", "for space".
+- Then annotate each action whose role is not "none", and nothing else. The verb picks the type: push, drive, shove = force; pull, drag = pull; dig, squeeze, pinch, clamp = pressure.
+
 RULES:
 - Direction is always role-relative: a relation is exactly one of {"toward": <role>}, {"away_from": <role>} or {"around": <role>}. Never use angles or coordinates.
 - Reference only roles from the AVAILABLE ROLES list, spelled exactly. Never invent a role.
 - A relation must name a different point from the anchor.
 - "anchor" is a single role for every primitive except "grip", which takes exactly two roles: [gripping hand, gripped target].
 - If a body part the cue names has no role, leave that annotation out. Never use a different body part in its place.
-- Annotate only what the cue states. Order annotations by importance. At most ${MAX_ANNOTATIONS}; 1 to 3 is typical.
+- Order annotations by importance. At most ${MAX_ANNOTATIONS}; 1 to 3 is typical.
 - If the cue's mechanic cannot be placed on the available roles, return an empty "annotations" array. The cue is then shown as text alone, which is always better than a wrong diagram.
 
 CUE: ${JSON.stringify(cue)}
 
-Respond with only the JSON object: {"cueFor": "you" | "opponent" | "unclear", "specVersion": ${SPEC_VERSION}, "base": ${JSON.stringify(base.id)}, "annotations": [...]}`;
+Respond with only the JSON object: {"cueFor": "you" | "opponent" | "unclear", "actions": [{"do": ..., "part": ..., "role": ...}], "specVersion": ${SPEC_VERSION}, "base": ${JSON.stringify(base.id)}, "annotations": [...]}`;
 }
 
 /** Why the stage produced no spec. */
@@ -263,6 +293,8 @@ export function parseSpecResponse(
     // Not part of the stored spec: it decides whether there is one.
     const cueFor = candidate.cueFor;
     delete candidate.cueFor;
+    // The model's working, not part of the spec either.
+    delete candidate.actions;
     if (cueFor === 'opponent' || cueFor === 'unclear')
       return noSpec('wrong_player', `the cue is for: ${cueFor}`);
     if (

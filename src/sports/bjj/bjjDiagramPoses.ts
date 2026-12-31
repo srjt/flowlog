@@ -73,12 +73,20 @@ const BODY: Record<string, RoleDef> = Object.fromEntries(
   ]),
 );
 
-/** Feet drive along the leg, arms from the shoulder, a knee from your chest. */
-function drivesFor(roles: string[]): Record<string, Drive> {
+/**
+ * Feet drive along the leg, arms from the shoulder. A knee has no line of its
+ * own, so it aims at its target: two knees squeezing point at each other. Only
+ * a knee SHIELD drives from the chest, holding the whole body off.
+ */
+function drivesFor(
+  roles: string[],
+  shield?: 'left' | 'right',
+): Record<string, Drive> {
   const out: Record<string, Drive> = {};
   for (const role of roles) {
     const m = /^your_(left|right)_(foot|knee|hand|elbow)(_|$)/.exec(role);
     if (!m) continue;
+    if (m[2] === 'knee' && m[1] !== shield) continue;
     const s = m[1] === 'left' ? 'l' : 'r';
     out[role] =
       m[2] === 'knee'
@@ -96,6 +104,10 @@ interface PoseInfo {
   label: string;
   positionId: string;
   youAre: string;
+  /** The knee held across the opponent as a shield, if the pose has one. */
+  shield?: 'left' | 'right';
+  /** What each hand and foot is on, from the builder's contacts. */
+  touches: Record<string, string>;
 }
 
 function view(
@@ -117,7 +129,8 @@ function view(
       opp: person(p.opp, p.toes.opp),
     },
     roles,
-    drives: drivesFor(Object.keys(roles)),
+    touches: pose.touches,
+    drives: drivesFor(Object.keys(roles), pose.shield),
   };
   return { id, suits, picture: `${pose.id}--${id}.jpg`, base };
 }
@@ -130,6 +143,12 @@ const CLOSED_UPRIGHT: PoseInfo = {
   positionId: 'closed-guard-bottom',
   youAre:
     'the bottom player, on your back with your legs locked around their waist',
+  touches: {
+    your_left_hand_grip: 'gripping their right sleeve',
+    your_right_hand_grip: 'gripping their left sleeve',
+    your_left_foot_hook: 'locked behind their back',
+    your_right_foot_hook: 'locked behind their back',
+  },
 };
 const CLOSED_BROKEN: PoseInfo = {
   id: 'closed-guard-bottom',
@@ -137,13 +156,25 @@ const CLOSED_BROKEN: PoseInfo = {
   positionId: 'closed-guard-bottom',
   youAre:
     'the bottom player, on your back with your legs locked around them and their posture broken down onto you',
+  touches: {
+    your_left_hand_grip: 'gripping their right sleeve',
+    your_right_hand_grip: 'behind their neck',
+    your_left_foot_hook: 'locked behind their back',
+    your_right_foot_hook: 'locked behind their back',
+  },
 };
 const HALF_SHIELD: PoseInfo = {
   id: 'half-guard',
   label: 'Half guard, knee shield',
   positionId: 'knee-shield-half-guard-bottom',
+  shield: 'left',
   youAre:
     'the bottom player, with your left knee as a shield between you and your right leg hooking theirs',
+  touches: {
+    your_left_hand_grip: 'gripping their right upper arm',
+    your_right_hand_grip: 'gripping their left sleeve',
+    your_right_foot_hook: 'hooking their trapped leg',
+  },
 };
 const DE_LA_RIVA: PoseInfo = {
   id: 'de-la-riva-bottom',
@@ -151,6 +182,12 @@ const DE_LA_RIVA: PoseInfo = {
   positionId: 'de-la-riva-bottom',
   youAre:
     'the guard player, on your back with your right leg wrapped around their lead leg and your left foot on their far hip',
+  touches: {
+    your_left_hand_grip: 'gripping their right sleeve',
+    your_right_hand_grip: 'gripping the ankle of their lead leg, the left',
+    your_left_foot_frame: 'on their far hip',
+    your_right_foot_hook: 'hooking the inner thigh of their lead leg',
+  },
 };
 const OPEN_STANDING: PoseInfo = {
   id: 'open-guard-bottom-standing',
@@ -158,6 +195,12 @@ const OPEN_STANDING: PoseInfo = {
   positionId: 'open-guard-bottom',
   youAre:
     'the guard player, on your back with both feet on their hips and a grip on each ankle',
+  touches: {
+    your_left_hand_grip: 'gripping their right ankle',
+    your_right_hand_grip: 'gripping their left ankle',
+    your_left_foot_frame: 'on their hip',
+    your_right_foot_frame: 'on their hip',
+  },
 };
 
 /** Approved poses. The first view of each is its default. */
