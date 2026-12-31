@@ -25,8 +25,8 @@ function rgba(hex: string): string {
   return `rgba(${r}, ${g}, ${b}, 1)`;
 }
 
-function classNameOf(element: ReactElement): string {
-  return render(element).getByTestId('t').props.className;
+async function classNameOf(element: ReactElement): Promise<string> {
+  return (await render(element)).getByTestId('t').props.className;
 }
 
 /**
@@ -37,9 +37,11 @@ function classNameOf(element: ReactElement): string {
  */
 let css = '';
 beforeAll(async () => {
-  const content = VARIANTS.map((v) =>
-    classNameOf(<Text testID="t" variant={v} />),
-  ).concat(Object.keys(COLORS).map((c) => `text-${c}`));
+  const content = Object.keys(COLORS).map((c) => `text-${c}`);
+  // One at a time: renders wrap act(), and act() calls must not overlap.
+  for (const v of VARIANTS) {
+    content.push(await classNameOf(<Text testID="t" variant={v} />));
+  }
   ({ css } = await postcss([
     tailwind({ ...tailwindConfig, content: [{ raw: content.join(' ') }] }),
   ]).process('@tailwind utilities;', { from: undefined }));
@@ -50,54 +52,61 @@ const StyledText = createMockComponent(RNText, {
   className: 'style',
 }) as unknown as typeof RNText;
 
-function resolvedStyle(className: string) {
+async function resolvedStyle(className: string) {
   registerCSS(css);
-  return renderStyled(
+  const view = await renderStyled(
     <StyledText testID="s" className={className} />,
-  ).getByTestId('s').props.style;
+  );
+  return view.getByTestId('s').props.style;
 }
 
 describe('Text', () => {
   describe('a color in className beats the variant color', () => {
     for (const variant of VARIANTS) {
-      it.each(Object.keys(COLORS))(`${variant} + text-%s`, (color) => {
-        const className = classNameOf(
+      it.each(Object.keys(COLORS))(`${variant} + text-%s`, async (color) => {
+        const className = await classNameOf(
           <Text testID="t" variant={variant} className={`text-${color}`} />,
         );
-        expect(resolvedStyle(className).color).toBe(rgba(COLORS[color]!));
+        expect((await resolvedStyle(className)).color).toBe(
+          rgba(COLORS[color]!),
+        );
       });
     }
   });
 
-  it('keeps the variant size when only the color is overridden', () => {
-    const plain = classNameOf(<Text testID="t" variant="caption" />);
-    const danger = classNameOf(
+  it('keeps the variant size when only the color is overridden', async () => {
+    const plain = await classNameOf(<Text testID="t" variant="caption" />);
+    const danger = await classNameOf(
       <Text testID="t" variant="caption" className="text-danger" />,
     );
-    expect(resolvedStyle(danger).fontSize).toBe(resolvedStyle(plain).fontSize);
+    expect((await resolvedStyle(danger)).fontSize).toBe(
+      (await resolvedStyle(plain)).fontSize,
+    );
   });
 
-  it('drops only the variant default the caller replaces', () => {
+  it('drops only the variant default the caller replaces', async () => {
     expect(
-      classNameOf(<Text testID="t" variant="title" className="text-base" />),
+      await classNameOf(
+        <Text testID="t" variant="title" className="text-base" />,
+      ),
     ).toBe('font-bold text-white text-base');
     expect(
-      classNameOf(
+      await classNameOf(
         <Text testID="t" variant="caption" className="text-center mt-2" />,
       ),
     ).toBe('text-sm text-muted text-center mt-2');
   });
 
-  it('keeps the variant default when the override is conditional', () => {
+  it('keeps the variant default when the override is conditional', async () => {
     expect(
-      classNameOf(
+      await classNameOf(
         <Text testID="t" variant="caption" className="active:text-white" />,
       ),
     ).toBe('text-sm text-muted active:text-white');
   });
 
-  it('renders the variant classes alone without a className', () => {
-    expect(classNameOf(<Text testID="t" variant="cue" />)).toBe(
+  it('renders the variant classes alone without a className', async () => {
+    expect(await classNameOf(<Text testID="t" variant="cue" />)).toBe(
       'text-2xl font-semibold text-accent leading-8',
     );
   });

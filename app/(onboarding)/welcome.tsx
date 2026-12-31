@@ -1,4 +1,4 @@
-import { Audio } from 'expo-av';
+import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -69,7 +69,7 @@ export default function Welcome() {
     // Priming only — we ask now so the in-session prompt isn't a surprise. A
     // denial here is fine; the recorder re-requests when they actually record.
     try {
-      await Audio.requestPermissionsAsync();
+      await requestRecordingPermissionsAsync();
     } catch (err) {
       logger.warn('mic priming request failed', err);
     }

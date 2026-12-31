@@ -7,10 +7,10 @@ jest.mock('@/config/featureFlags', () => ({
   isLocalPipeline: false,
   featureFlags: { golfSport: false },
 }));
-jest.mock('expo-av', () => ({
-  Audio: {
-    requestPermissionsAsync: jest.fn().mockResolvedValue({ granted: true }),
-  },
+jest.mock('expo-audio', () => ({
+  requestRecordingPermissionsAsync: jest
+    .fn()
+    .mockResolvedValue({ granted: true }),
 }));
 jest.mock('expo-router', () => ({
   router: { replace: jest.fn() },
@@ -40,17 +40,17 @@ describe('Onboarding flow', () => {
   afterEach(() => jest.clearAllMocks());
 
   it('walks sport → skill → mic and persists the picks, then hands off to the tour', async () => {
-    const { getByTestId, getByText } = render(<Welcome />);
+    const { getByTestId, getByText } = await render(<Welcome />);
 
-    fireEvent.press(getByTestId('onboarding-start'));
+    await fireEvent.press(getByTestId('onboarding-start'));
     // Locked sport is shown but flagged, not selectable.
     expect(getByText(/coming soon/i)).toBeTruthy();
-    fireEvent.press(getByTestId('onboarding-sport-next'));
-    fireEvent.press(getByTestId('onboarding-skill-next'));
-    fireEvent.press(getByTestId('onboarding-attire-next'));
+    await fireEvent.press(getByTestId('onboarding-sport-next'));
+    await fireEvent.press(getByTestId('onboarding-skill-next'));
+    await fireEvent.press(getByTestId('onboarding-attire-next'));
 
     await act(async () => {
-      fireEvent.press(getByTestId('onboarding-finish'));
+      await fireEvent.press(getByTestId('onboarding-finish'));
     });
 
     expect(authService.completeOnboarding).toHaveBeenCalledWith(
@@ -64,18 +64,18 @@ describe('Onboarding flow', () => {
   });
 
   it('"Skip for now" still completes onboarding without requesting the mic', async () => {
-    const { getByTestId } = render(<Welcome />);
-    fireEvent.press(getByTestId('onboarding-start'));
-    fireEvent.press(getByTestId('onboarding-sport-next'));
-    fireEvent.press(getByTestId('onboarding-skill-next'));
-    fireEvent.press(getByTestId('onboarding-attire-next'));
+    const { getByTestId } = await render(<Welcome />);
+    await fireEvent.press(getByTestId('onboarding-start'));
+    await fireEvent.press(getByTestId('onboarding-sport-next'));
+    await fireEvent.press(getByTestId('onboarding-skill-next'));
+    await fireEvent.press(getByTestId('onboarding-attire-next'));
 
     await act(async () => {
-      fireEvent.press(getByTestId('onboarding-skip-mic'));
+      await fireEvent.press(getByTestId('onboarding-skip-mic'));
     });
 
-    const av = require('expo-av');
-    expect(av.Audio.requestPermissionsAsync).not.toHaveBeenCalled();
+    const audio = require('expo-audio');
+    expect(audio.requestRecordingPermissionsAsync).not.toHaveBeenCalled();
     expect(router.replace).toHaveBeenCalledWith('/(onboarding)/tour');
     expect(useUserStore.getState().onboardingComplete).toBe(true);
   });
@@ -84,14 +84,14 @@ describe('Onboarding flow', () => {
     (authService.completeOnboarding as jest.Mock).mockRejectedValueOnce(
       new Error('Onboarding save failed: offline'),
     );
-    const { getByTestId, getByText } = render(<Welcome />);
-    fireEvent.press(getByTestId('onboarding-start'));
-    fireEvent.press(getByTestId('onboarding-sport-next'));
-    fireEvent.press(getByTestId('onboarding-skill-next'));
-    fireEvent.press(getByTestId('onboarding-attire-next'));
+    const { getByTestId, getByText } = await render(<Welcome />);
+    await fireEvent.press(getByTestId('onboarding-start'));
+    await fireEvent.press(getByTestId('onboarding-sport-next'));
+    await fireEvent.press(getByTestId('onboarding-skill-next'));
+    await fireEvent.press(getByTestId('onboarding-attire-next'));
 
     await act(async () => {
-      fireEvent.press(getByTestId('onboarding-finish'));
+      await fireEvent.press(getByTestId('onboarding-finish'));
     });
 
     // NOT marked complete, NOT navigated: the profile row still says false,
@@ -107,17 +107,17 @@ describe('Onboarding flow', () => {
     (authService.completeOnboarding as jest.Mock).mockRejectedValueOnce(
       new Error('Onboarding save failed: offline'),
     );
-    const { getByTestId } = render(<Welcome />);
-    fireEvent.press(getByTestId('onboarding-start'));
-    fireEvent.press(getByTestId('onboarding-sport-next'));
-    fireEvent.press(getByTestId('onboarding-skill-next'));
-    fireEvent.press(getByTestId('onboarding-attire-next'));
+    const { getByTestId } = await render(<Welcome />);
+    await fireEvent.press(getByTestId('onboarding-start'));
+    await fireEvent.press(getByTestId('onboarding-sport-next'));
+    await fireEvent.press(getByTestId('onboarding-skill-next'));
+    await fireEvent.press(getByTestId('onboarding-attire-next'));
     await act(async () => {
-      fireEvent.press(getByTestId('onboarding-finish')); // fails
+      await fireEvent.press(getByTestId('onboarding-finish')); // fails
     });
 
     await act(async () => {
-      fireEvent.press(getByTestId('onboarding-retry')); // succeeds
+      await fireEvent.press(getByTestId('onboarding-retry')); // succeeds
     });
 
     expect(router.replace).toHaveBeenCalledWith('/(onboarding)/tour');
@@ -128,16 +128,16 @@ describe('Onboarding flow', () => {
     (authService.completeOnboarding as jest.Mock).mockRejectedValueOnce(
       new Error('Onboarding save failed: offline'),
     );
-    const { getByTestId } = render(<Welcome />);
-    fireEvent.press(getByTestId('onboarding-start'));
-    fireEvent.press(getByTestId('onboarding-sport-next'));
-    fireEvent.press(getByTestId('onboarding-skill-next'));
-    fireEvent.press(getByTestId('onboarding-attire-next'));
+    const { getByTestId } = await render(<Welcome />);
+    await fireEvent.press(getByTestId('onboarding-start'));
+    await fireEvent.press(getByTestId('onboarding-sport-next'));
+    await fireEvent.press(getByTestId('onboarding-skill-next'));
+    await fireEvent.press(getByTestId('onboarding-attire-next'));
     await act(async () => {
-      fireEvent.press(getByTestId('onboarding-finish')); // fails
+      await fireEvent.press(getByTestId('onboarding-finish')); // fails
     });
 
-    fireEvent.press(getByTestId('onboarding-continue-anyway'));
+    await fireEvent.press(getByTestId('onboarding-continue-anyway'));
 
     expect(router.replace).toHaveBeenCalledWith('/(onboarding)/tour');
     expect(useUserStore.getState().onboardingComplete).toBe(true);
@@ -146,16 +146,16 @@ describe('Onboarding flow', () => {
 
 describe('onboarding attire step (#59)', () => {
   it('persists a no-gi pick to the profile row, not just the local store', async () => {
-    const { getByTestId } = render(<Welcome />);
+    const { getByTestId } = await render(<Welcome />);
 
-    fireEvent.press(getByTestId('onboarding-start'));
-    fireEvent.press(getByTestId('onboarding-sport-next'));
-    fireEvent.press(getByTestId('onboarding-skill-next'));
-    fireEvent.press(getByTestId('onboarding-attire-no-gi'));
-    fireEvent.press(getByTestId('onboarding-attire-next'));
+    await fireEvent.press(getByTestId('onboarding-start'));
+    await fireEvent.press(getByTestId('onboarding-sport-next'));
+    await fireEvent.press(getByTestId('onboarding-skill-next'));
+    await fireEvent.press(getByTestId('onboarding-attire-no-gi'));
+    await fireEvent.press(getByTestId('onboarding-attire-next'));
 
     await act(async () => {
-      fireEvent.press(getByTestId('onboarding-finish'));
+      await fireEvent.press(getByTestId('onboarding-finish'));
     });
 
     // Server-side, so a reinstall does not silently revert to the gi default.

@@ -31,27 +31,23 @@ run all of this and see it green before spending one:
 git status --porcelain            # must be empty; eas.json sets requireCommit
 npm test && npm run typecheck && npm run lint
 npx expo export                   # catches bundler breakage cheaply
-npx npm@10.8.2 ci                 # THE one that catches EAS install failures
+npx npm@10.9.9 ci                 # THE one that catches EAS install failures
 ```
 
-**Why the pinned npm.** The EAS image ships **npm 10.8.2**; local dev is often
+**Why the pinned npm.** The EAS image ships **npm 10.9.9**; local dev is often
 on npm 11, which dedupes nested deps out of the lockfile that npm 10 still
 requires. The result is a local `npm ci` that passes and an EAS build that fails
 "Install dependencies" with `Missing: … from lock file` — after the quota is
 already spent. Any change touching `package.json` must regenerate the lockfile
-with `npx npm@10.8.2 install --package-lock-only` and commit both together.
+with `npx npm@10.9.9 install --package-lock-only` and commit both together.
 
 **Do not bump `app.json` `version`.** The build number auto-increments via EAS
 (`autoIncrement: true`). `runtimeVersion` policy is `appVersion`, so bumping the
 version orphans already-shipped builds off the OTA update stream. Version bumps
 happen only alongside a deliberate, planned build.
 
-> **Leave `newArchEnabled: true` alone.** An earlier version of this document
-> told you to flip it off if the native compile failed. That advice was written
-> for SDK 51 and is now actively wrong: on SDK 54, Reanimated 4 REQUIRES the New
-> Architecture, and turning it off breaks the build rather than rescuing it.
-> ADR 0009, which that advice came from, applied only to SDK 51. Builds have
-> since succeeded with New Architecture on — see `docs/SDK54_UPGRADE.md`.
+> **Keep the EAS image and the SDK together.** `eas.json` names `sdk-58` (Xcode
+> 27.1), not `latest`: `latest` moves by itself, which is what broke build 33.
 
 ## 2. Create the app record + credentials
 
@@ -155,8 +151,23 @@ Most changes after the first build do **not** need a cloud build. OTA updates
 are free, instant, and go to the existing TestFlight app:
 
 ```bash
-npx eas-cli@latest update --channel testflight
+npx eas-cli@latest update --channel testflight --environment production
 ```
+
+### Before the first OTA on SDK 58
+
+Since SDK 55 `eas update` needs `--environment`, and then uses **only** the
+variables stored on Expo's servers: not `eas.json`, not `.env`. If the
+`EXPO_PUBLIC_*` values are missing there, the update ships without the Supabase
+URL and the app crashes at launch, the same way build 10 did. Compare:
+
+```bash
+npx eas-cli@latest env:list --environment production
+```
+
+It must list all six `EXPO_PUBLIC_*` variables from `eas.json` → `build.base.env`
+with the same values. Add a missing one with `npx eas-cli@latest env:create`, and
+change both places together from then on.
 
 **The trap.** `runtimeVersion` policy is `appVersion`. Compatibility is decided
 by that string alone — so an OTA is delivered to any installed build sharing the
@@ -220,11 +231,11 @@ so that call is yours.
 
 ```bash
 # JS-only change, fingerprint unchanged — free, no quota spent:
-npx eas-cli@latest update --channel testflight
+npx eas-cli@latest update --channel testflight --environment production
 
 # native change, or fingerprint differs — costs one cloud build:
 git status --porcelain && npm test && npm run typecheck && npm run lint
-npx expo export && npx npm@10.8.2 ci        # EAS parity; see step 1
+npx expo export && npx npm@10.9.9 ci        # EAS parity; see step 1
 npx eas-cli@latest build -p ios --profile testflight --auto-submit
 # then in App Store Connect: add the build to the internal group (one click)
 ```

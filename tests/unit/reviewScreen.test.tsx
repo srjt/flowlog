@@ -79,7 +79,7 @@ describe('ReviewScreen is web-only (#125)', () => {
         identity: { id: 'r1', displayName: 'Ana', credential: 'black belt' },
       });
 
-      const { getByTestId, queryByTestId } = render(<ReviewScreen />);
+      const { getByTestId, queryByTestId } = await render(<ReviewScreen />);
       await act(async () => {});
 
       expect(getByTestId('redirect').props.children).toBe('/');
@@ -94,7 +94,7 @@ describe('ReviewScreen is web-only (#125)', () => {
     onPlatform('web');
     mockWhoAmI.mockResolvedValue({ state: 'signed-out' });
 
-    const { findByTestId, queryByTestId } = render(<ReviewScreen />);
+    const { findByTestId, queryByTestId } = await render(<ReviewScreen />);
 
     expect(await findByTestId('review-signed-out')).toBeTruthy();
     expect(queryByTestId('redirect')).toBeNull();
@@ -110,7 +110,7 @@ describe('ReviewScreen (#77)', () => {
 
   it('tells a signed-out visitor to sign in, not that they lack access', async () => {
     mockWhoAmI.mockResolvedValue({ state: 'signed-out' });
-    const { findByTestId } = render(<ReviewScreen />);
+    const { findByTestId } = await render(<ReviewScreen />);
     expect(await findByTestId('review-signed-out')).toBeTruthy();
   });
 
@@ -118,7 +118,7 @@ describe('ReviewScreen (#77)', () => {
     // RLS makes a non-reviewer's queue look identical to a completed one, so
     // say which it is rather than congratulating them on invisible work.
     mockWhoAmI.mockResolvedValue({ state: 'not-a-reviewer' });
-    const { findByTestId } = render(<ReviewScreen />);
+    const { findByTestId } = await render(<ReviewScreen />);
     expect(await findByTestId('review-not-reviewer')).toBeTruthy();
   });
 
@@ -130,7 +130,7 @@ describe('ReviewScreen (#77)', () => {
       state: 'error',
       message: 'infinite recursion detected in policy for relation "reviewers"',
     });
-    const { findByTestId, findByText } = render(<ReviewScreen />);
+    const { findByTestId, findByText } = await render(<ReviewScreen />);
     expect(await findByTestId('review-error')).toBeTruthy();
     expect(await findByText(/fault on our side/i)).toBeTruthy();
   });
@@ -146,7 +146,7 @@ describe('ReviewScreen (#77)', () => {
       queue([record('a', { position: 'back-mount-bottom' })]),
     );
 
-    const { findByTestId, findByText } = render(<ReviewScreen />);
+    const { findByTestId, findByText } = await render(<ReviewScreen />);
     await findByTestId('review-situation');
 
     expect(await findByText('Back control')).toBeTruthy();
@@ -161,7 +161,7 @@ describe('ReviewScreen (#77)', () => {
     });
     mockLoadQueue.mockResolvedValue(queue([record('a')]));
 
-    const { findByText, queryByText } = render(<ReviewScreen />);
+    const { findByText, queryByText } = await render(<ReviewScreen />);
     expect(await findByText('Gi and no-gi')).toBeTruthy();
     expect(queryByText(/Applies when: either/)).toBeNull();
   });
@@ -173,7 +173,7 @@ describe('ReviewScreen (#77)', () => {
     });
     mockLoadQueue.mockResolvedValue(queue([record('a')]));
 
-    const { findByText, getByTestId } = render(<ReviewScreen />);
+    const { findByText, getByTestId } = await render(<ReviewScreen />);
 
     expect(await findByText('prescription a')).toBeTruthy();
     expect(getByTestId('review-progress').props.children.join('')).toMatch(
@@ -188,7 +188,7 @@ describe('ReviewScreen (#77)', () => {
     });
     mockLoadQueue.mockResolvedValue(queue([record('a')]));
 
-    const { findByText, queryByText } = render(<ReviewScreen />);
+    const { findByText, queryByText } = await render(<ReviewScreen />);
     await findByText('prescription a');
 
     // The serving store carries no quote; this asserts the UI never invents a
@@ -204,11 +204,11 @@ describe('ReviewScreen (#77)', () => {
     mockLoadQueue.mockResolvedValue(queue([record('a'), record('b')]));
     mockVote.mockResolvedValue(undefined);
 
-    const { findByText, getByTestId } = render(<ReviewScreen />);
+    const { findByText, getByTestId } = await render(<ReviewScreen />);
     await findByText('prescription a');
 
     await act(async () => {
-      fireEvent.press(getByTestId('review-certify'));
+      await fireEvent.press(getByTestId('review-certify'));
     });
 
     expect(mockVote).toHaveBeenCalledWith('a', 'r1', 'certify', '');
@@ -224,15 +224,15 @@ describe('ReviewScreen (#77)', () => {
     mockLoadQueue.mockResolvedValue(queue([record('a')]));
     mockVote.mockResolvedValue(undefined);
 
-    const { findByText, getByTestId } = render(<ReviewScreen />);
+    const { findByText, getByTestId } = await render(<ReviewScreen />);
     await findByText('prescription a');
 
-    fireEvent.changeText(
+    await fireEvent.changeText(
       getByTestId('review-note'),
       'the hook goes outside, not inside',
     );
     await act(async () => {
-      fireEvent.press(getByTestId('review-reject'));
+      await fireEvent.press(getByTestId('review-reject'));
     });
 
     expect(mockVote).toHaveBeenCalledWith(
@@ -251,11 +251,11 @@ describe('ReviewScreen (#77)', () => {
     mockLoadQueue.mockResolvedValue(queue([record('a')]));
     mockVote.mockRejectedValue(new Error('offline'));
 
-    const { findByText, getByTestId } = render(<ReviewScreen />);
+    const { findByText, getByTestId } = await render(<ReviewScreen />);
     await findByText('prescription a');
 
     await act(async () => {
-      fireEvent.press(getByTestId('review-certify'));
+      await fireEvent.press(getByTestId('review-certify'));
     });
 
     expect(await findByText(/did not save/i)).toBeTruthy();
@@ -269,7 +269,7 @@ describe('ReviewScreen (#77)', () => {
     });
     mockLoadQueue.mockResolvedValue(queue([]));
 
-    const { findByText } = render(<ReviewScreen />);
+    const { findByText } = await render(<ReviewScreen />);
     expect(await findByText('Queue clear')).toBeTruthy();
   });
 });
@@ -309,7 +309,7 @@ describe('ReviewScreen — reviewer notes (#84)', () => {
       queue([record('a')], { priorVotes: priorReject() }),
     );
 
-    const { findByTestId, queryByText } = render(<ReviewScreen />);
+    const { findByTestId, queryByText } = await render(<ReviewScreen />);
     await findByTestId('review-prior');
 
     expect(queryByText(/goes outside the lead leg/)).toBeNull();
@@ -321,8 +321,8 @@ describe('ReviewScreen — reviewer notes (#84)', () => {
       queue([record('a')], { priorVotes: priorReject() }),
     );
 
-    const { findByTestId, findByText } = render(<ReviewScreen />);
-    fireEvent.press(await findByTestId('review-reveal'));
+    const { findByTestId, findByText } = await render(<ReviewScreen />);
+    await fireEvent.press(await findByTestId('review-reveal'));
 
     expect(await findByText(/goes outside the lead leg/)).toBeTruthy();
     // Unattributed dissent is weaker evidence — the credential travels with it.
@@ -333,11 +333,11 @@ describe('ReviewScreen — reviewer notes (#84)', () => {
     asReviewer();
     mockLoadQueue.mockResolvedValue(queue([record('a')]));
 
-    const { findByTestId, getByTestId } = render(<ReviewScreen />);
+    const { findByTestId, getByTestId } = await render(<ReviewScreen />);
     await findByTestId('review-card');
 
     await act(async () => {
-      fireEvent.press(getByTestId('review-reject'));
+      await fireEvent.press(getByTestId('review-reject'));
     });
 
     expect(mockVote).not.toHaveBeenCalled();
@@ -349,12 +349,15 @@ describe('ReviewScreen — reviewer notes (#84)', () => {
     mockLoadQueue.mockResolvedValue(queue([record('a')]));
     mockVote.mockResolvedValue(undefined);
 
-    const { findByTestId, getByTestId } = render(<ReviewScreen />);
+    const { findByTestId, getByTestId } = await render(<ReviewScreen />);
     await findByTestId('review-card');
 
-    fireEvent.changeText(getByTestId('review-note'), 'wrong entanglement');
+    await fireEvent.changeText(
+      getByTestId('review-note'),
+      'wrong entanglement',
+    );
     await act(async () => {
-      fireEvent.press(getByTestId('review-reject'));
+      await fireEvent.press(getByTestId('review-reject'));
     });
 
     expect(mockVote).toHaveBeenCalledWith(
@@ -370,11 +373,11 @@ describe('ReviewScreen — reviewer notes (#84)', () => {
     mockLoadQueue.mockResolvedValue(queue([record('a')]));
     mockVote.mockResolvedValue(undefined);
 
-    const { findByTestId, getByTestId } = render(<ReviewScreen />);
+    const { findByTestId, getByTestId } = await render(<ReviewScreen />);
     await findByTestId('review-card');
 
     await act(async () => {
-      fireEvent.press(getByTestId('review-certify'));
+      await fireEvent.press(getByTestId('review-certify'));
     });
 
     expect(mockVote).toHaveBeenCalledWith('a', 'r1', 'certify', '');
@@ -387,10 +390,12 @@ describe('ReviewScreen — reviewer notes (#84)', () => {
     asReviewer();
     mockLoadQueue.mockResolvedValue(queue([record('a'), record('b')]));
 
-    const { findByTestId, getByTestId, findByText } = render(<ReviewScreen />);
+    const { findByTestId, getByTestId, findByText } = await render(
+      <ReviewScreen />,
+    );
     await findByTestId('review-card');
 
-    fireEvent.press(getByTestId('review-skip'));
+    await fireEvent.press(getByTestId('review-skip'));
 
     expect(mockVote).not.toHaveBeenCalled();
     expect(await findByText('prescription b')).toBeTruthy();
@@ -400,11 +405,11 @@ describe('ReviewScreen — reviewer notes (#84)', () => {
     asReviewer();
     mockLoadQueue.mockResolvedValue(queue([record('a'), record('b')]));
 
-    const { findByTestId, getByTestId } = render(<ReviewScreen />);
+    const { findByTestId, getByTestId } = await render(<ReviewScreen />);
     await findByTestId('review-card');
 
-    fireEvent.changeText(getByTestId('review-note'), 'half a thought');
-    fireEvent.press(getByTestId('review-skip'));
+    await fireEvent.changeText(getByTestId('review-note'), 'half a thought');
+    await fireEvent.press(getByTestId('review-skip'));
 
     expect(getByTestId('review-note').props.value).toBe('');
   });
@@ -413,9 +418,11 @@ describe('ReviewScreen — reviewer notes (#84)', () => {
     asReviewer();
     mockLoadQueue.mockResolvedValue(queue([record('a')]));
 
-    const { findByTestId, getByTestId, findByText } = render(<ReviewScreen />);
+    const { findByTestId, getByTestId, findByText } = await render(
+      <ReviewScreen />,
+    );
     await findByTestId('review-card');
-    fireEvent.press(getByTestId('review-skip'));
+    await fireEvent.press(getByTestId('review-skip'));
 
     expect(await findByText(/skipped card/i)).toBeTruthy();
     expect(await findByText(/not recorded as a verdict/i)).toBeTruthy();
@@ -428,16 +435,16 @@ describe('ReviewScreen — reviewer notes (#84)', () => {
     mockLoadQueue.mockResolvedValue(queue([record('a'), record('b')]));
     mockVote.mockResolvedValue(undefined);
 
-    const { findByTestId, getByTestId } = render(<ReviewScreen />);
+    const { findByTestId, getByTestId } = await render(<ReviewScreen />);
     await findByTestId('review-card');
 
-    fireEvent.changeText(getByTestId('review-note'), 'my earlier reason');
+    await fireEvent.changeText(getByTestId('review-note'), 'my earlier reason');
     await act(async () => {
-      fireEvent.press(getByTestId('review-reject'));
+      await fireEvent.press(getByTestId('review-reject'));
     });
 
     expect(getByTestId('review-just-voted')).toBeTruthy();
-    fireEvent.press(getByTestId('review-edit-mine'));
+    await fireEvent.press(getByTestId('review-edit-mine'));
 
     expect(getByTestId('review-editing-banner')).toBeTruthy();
     // The earlier reasoning comes back so it can be amended, not retyped.

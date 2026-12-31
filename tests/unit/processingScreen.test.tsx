@@ -20,7 +20,7 @@ jest.mock('react-native-safe-area-context', () => {
 import ProcessingScreen from '../../app/(flow)/processing';
 
 describe('ProcessingScreen — error state', () => {
-  it('shows a friendly message plus Try again and Discard, with no raw error', () => {
+  it('shows a friendly message plus Try again and Discard, with no raw error', async () => {
     useSessionStore.setState({
       status: 'error',
       errorMessage:
@@ -30,7 +30,7 @@ describe('ProcessingScreen — error state', () => {
       latestResult: null,
     });
 
-    const { getByText, queryByText } = render(<ProcessingScreen />);
+    const { getByText, queryByText } = await render(<ProcessingScreen />);
 
     // Both recovery actions are available.
     expect(getByText('Try again')).toBeTruthy();
@@ -43,7 +43,7 @@ describe('ProcessingScreen — error state', () => {
     expect(queryByText(/network error|stack|\.ts:|\b500\b/i)).toBeNull();
   });
 
-  it('Try again keeps the take’s idempotency key and uploaded path intact', () => {
+  it('Try again keeps the take’s idempotency key and uploaded path intact', async () => {
     useSessionStore.setState({
       status: 'error',
       errorMessage: 'Something went wrong analyzing your session.',
@@ -54,8 +54,8 @@ describe('ProcessingScreen — error state', () => {
       latestResult: null,
     });
 
-    const { getByText } = render(<ProcessingScreen />);
-    fireEvent.press(getByText('Try again'));
+    const { getByText } = await render(<ProcessingScreen />);
+    await fireEvent.press(getByText('Try again'));
 
     // The same take must retry with the same key + already-uploaded audio —
     // that's what makes the retry idempotent server-side.
@@ -64,7 +64,7 @@ describe('ProcessingScreen — error state', () => {
     expect(state.uploadedAudioPath).toBe('u1/take.m4a');
   });
 
-  it('Discard clears the take state, including key and uploaded path', () => {
+  it('Discard clears the take state, including key and uploaded path', async () => {
     useSessionStore.setState({
       status: 'error',
       errorMessage: 'Something went wrong analyzing your session.',
@@ -75,8 +75,8 @@ describe('ProcessingScreen — error state', () => {
       latestResult: null,
     });
 
-    const { getByText } = render(<ProcessingScreen />);
-    fireEvent.press(getByText('Discard'));
+    const { getByText } = await render(<ProcessingScreen />);
+    await fireEvent.press(getByText('Discard'));
 
     const state = useSessionStore.getState();
     expect(state.clientSessionId).toBeNull();

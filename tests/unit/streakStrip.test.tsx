@@ -19,21 +19,21 @@ function trends(overrides: Partial<SportTrends> = {}): SportTrends {
 }
 
 describe('StreakStrip', () => {
-  it('is a labelled button that fires onPress when populated', () => {
+  it('is a labelled button that fires onPress when populated', async () => {
     const onPress = jest.fn();
-    const { getByTestId } = render(
+    const { getByTestId } = await render(
       <StreakStrip trends={trends()} loading={false} onPress={onPress} />,
     );
     const strip = getByTestId('streak-strip');
     expect(strip.props.accessibilityRole).toBe('button');
     expect(strip.props.accessibilityLabel).toBe('View your session log');
 
-    fireEvent.press(strip);
+    await fireEvent.press(strip);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it('renders a non-interactive card when no onPress is given', () => {
-    const { getByTestId } = render(
+  it('renders a non-interactive card when no onPress is given', async () => {
+    const { getByTestId } = await render(
       <StreakStrip trends={trends()} loading={false} />,
     );
     const strip = getByTestId('streak-strip');
@@ -41,9 +41,9 @@ describe('StreakStrip', () => {
     expect(strip.props.onPress).toBeUndefined();
   });
 
-  it('shows the zero-session prompt (never interactive) for brand-new users', () => {
+  it('shows the zero-session prompt (never interactive) for brand-new users', async () => {
     const onPress = jest.fn();
-    const { queryByTestId, getByText } = render(
+    const { queryByTestId, getByText } = await render(
       <StreakStrip
         trends={trends({ sessionCount: 0 })}
         loading={false}
@@ -54,8 +54,8 @@ describe('StreakStrip', () => {
     expect(getByText(/record your first reflection/i)).toBeTruthy();
   });
 
-  it('shows a skeleton while loading', () => {
-    const { getByTestId, queryByTestId } = render(
+  it('shows a skeleton while loading', async () => {
+    const { getByTestId, queryByTestId } = await render(
       <StreakStrip trends={null} loading onPress={jest.fn()} />,
     );
     expect(

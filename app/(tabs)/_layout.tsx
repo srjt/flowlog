@@ -1,12 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Redirect, Tabs } from 'expo-router';
+import type { ColorValue } from 'react-native';
 
 import { isDemoMode, isLocalPipeline } from '@/config/featureFlags';
 import { useUserStore } from '@/store/userStore';
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
 
-/** Tab icon that swaps to the outline variant when inactive and inherits the tab tint. */
+/**
+ * Tab icon that swaps to the outline variant when inactive and inherits the tab
+ * tint (always one of the hex strings set in screenOptions below).
+ */
 const tabIcon =
   (active: IoniconName, inactive: IoniconName) =>
   ({
@@ -14,11 +18,15 @@ const tabIcon =
     size,
     focused,
   }: {
-    color: string;
+    color: ColorValue;
     size: number;
     focused: boolean;
   }) => (
-    <Ionicons name={focused ? active : inactive} size={size} color={color} />
+    <Ionicons
+      name={focused ? active : inactive}
+      size={size}
+      color={color as string}
+    />
   );
 
 /**

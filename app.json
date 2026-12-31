@@ -2,17 +2,11 @@
   "expo": {
     "name": "Flowlog",
     "slug": "flowlog",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "flowlog",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0B0B0F"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "io.flowlog.app",
@@ -42,11 +36,20 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-router",
       [
-        "expo-av",
+        "expo-router",
         {
-          "microphonePermission": "Flowlog records a short voice reflection after your training session."
+          "asyncRoutes": {
+            "web": false
+          }
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Flowlog records a short voice reflection after your training session.",
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
         }
       ],
       [
@@ -57,14 +60,15 @@
       ],
       "expo-font",
       [
-        "expo-build-properties",
+        "expo-splash-screen",
         {
-          "ios": {
-            "buildReactNativeFromSource": true
-          }
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#0B0B0F",
+          "enableFullScreenImage_legacy": true
         }
       ],
-      "./plugins/withFmtConstevalFix"
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true

@@ -139,7 +139,7 @@ export class GeminiTranscriptionProvider implements ITranscriptionProvider {
       );
       return { base64: arrayBufferToBase64(wav), mimeType: 'audio/wav' };
     }
-    // Native: send the recorded file as-is (expo-av HIGH_QUALITY ⇒ m4a/aac).
+    // Native: send the recorded file as-is (expo-audio HIGH_QUALITY ⇒ m4a/aac).
     const base64 = await FileSystem.readAsStringAsync(audioUri, {
       encoding: FileSystem.EncodingType.Base64,
     });

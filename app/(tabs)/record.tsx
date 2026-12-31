@@ -1,4 +1,11 @@
-import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
+import {
+  type AudioPlayer,
+  createAudioPlayer,
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioRecorder,
+} from 'expo-audio';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -31,7 +38,7 @@ import { generateUuid } from '@/utils/uuid';
  * - Cancel during recording discards the take and returns to idle (no pipeline).
  * - A valid take goes to a review step (duration, Play, Re-record, Submit);
  *   only Submit starts the pipeline. This gives the user control before a costly
- *   call. Recorder + playback objects are always unloaded to avoid leaks.
+ *   call. The take is always stopped and the player removed to avoid leaks.
  */
 export default function RecordScreen() {
   const [recording, setRecording] = useState(false);
@@ -42,8 +49,10 @@ export default function RecordScreen() {
   const [reviewDuration, setReviewDuration] = useState(0);
   const [hint, setHint] = useState<string | null>(null);
 
-  const recordingRef = useRef<Audio.Recording | null>(null);
-  const soundRef = useRef<Audio.Sound | null>(null);
+  // True from record() until stop(): the recorder object outlives each take, so
+  // this is what says whether there is a take to pause, resume or stop.
+  const takeActiveRef = useRef(false);
+  const playerRef = useRef<AudioPlayer | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // Mirrors `elapsed` for handlers that outlive a render (the AppState
   // listener would otherwise read the value captured at subscribe time).
@@ -107,36 +116,38 @@ export default function RecordScreen() {
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
   };
-  const unloadSound = async () => {
-    if (soundRef.current) {
-      try {
-        await soundRef.current.unloadAsync();
-      } catch (err) {
-        logger.warn('sound unload failed', err);
-      }
-      soundRef.current = null;
+  const removePlayer = () => {
+    const player = playerRef.current;
+    playerRef.current = null;
+    try {
+      player?.remove();
+    } catch (err) {
+      logger.warn('player remove failed', err);
     }
   };
-  const unloadRecorder = async () => {
-    if (recordingRef.current) {
-      try {
-        await recordingRef.current.stopAndUnloadAsync();
-      } catch (err) {
-        logger.warn('recorder unload failed', err);
-      }
-      recordingRef.current = null;
+  /** Stop a take that is being thrown away. */
+  const abandonTake = async () => {
+    if (!takeActiveRef.current) return;
+    takeActiveRef.current = false;
+    try {
+      await recorder.stop();
+    } catch (err) {
+      logger.warn('recorder stop failed', err);
     }
   };
 
-  // Unload everything on unmount — no leaked recording/sound objects.
+  // Release everything on unmount. Declared BEFORE useAudioRecorder: effects
+  // clean up in order, and that hook's own cleanup releases the recorder, after
+  // which stop() can no longer turn the microphone off.
   useEffect(() => {
     return () => {
       stopTimer();
-      void unloadSound();
-      void unloadRecorder();
+      removePlayer();
+      void abandonTake();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
   // Keep the display awake while a capture is active so the OS idle timer never
   // auto-locks mid-reflection (the user is talking, not touching the screen).
@@ -181,7 +192,7 @@ export default function RecordScreen() {
     const taken = elapsedRef.current;
 
     if (taken < minRecordingSeconds) {
-      if (!isDemoMode) await unloadRecorder();
+      if (!isDemoMode) await abandonTake();
       setTooShort(false);
       setStatus('idle');
       setElapsed(0);
@@ -200,11 +211,10 @@ export default function RecordScreen() {
       return;
     }
     try {
-      const rec = recordingRef.current;
-      recordingRef.current = null;
-      if (!rec) return;
-      await rec.stopAndUnloadAsync();
-      const uri = rec.getURI();
+      if (!takeActiveRef.current) return;
+      takeActiveRef.current = false;
+      await recorder.stop();
+      const uri = recorder.uri;
       if (!uri) {
         setHint('That recording didn’t capture any audio. Please try again.');
         setStatus('idle');
@@ -250,28 +260,26 @@ export default function RecordScreen() {
       return;
     }
     try {
-      const perm = await Audio.requestPermissionsAsync();
+      const perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) {
         setHint('Microphone permission denied. Enable it to record.');
         return;
       }
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
         // Own the audio session while recording; incoming audio from other
         // apps must not silently kill the take.
-        interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-        interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-        shouldDuckAndroid: false,
+        interruptionMode: 'doNotMix',
         // Deliberately false: keeping a session alive in the background needs
         // native UIBackgroundModes (a build-time change). We stop-on-background
         // instead — see finishInterrupted.
-        staysActiveInBackground: false,
+        shouldPlayInBackground: false,
+        allowsBackgroundRecording: false,
       });
-      const { recording: rec } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY,
-      );
-      recordingRef.current = rec;
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      takeActiveRef.current = true;
       setRecording(true);
       setStatus('recording');
       runInterval();
@@ -288,9 +296,9 @@ export default function RecordScreen() {
 
     if (elapsed < minRecordingSeconds) {
       setTooShort(true);
-      if (!isDemoMode && recordingRef.current) {
+      if (!isDemoMode && takeActiveRef.current) {
         try {
-          await recordingRef.current.pauseAsync();
+          recorder.pause();
         } catch (err) {
           logger.warn('pause failed', err);
         }
@@ -306,11 +314,10 @@ export default function RecordScreen() {
       return;
     }
     try {
-      const rec = recordingRef.current;
-      recordingRef.current = null;
-      if (!rec) return;
-      await rec.stopAndUnloadAsync();
-      const uri = rec.getURI();
+      if (!takeActiveRef.current) return;
+      takeActiveRef.current = false;
+      await recorder.stop();
+      const uri = recorder.uri;
       if (!uri) {
         setHint('That recording didn’t capture any audio. Please try again.');
         setStatus('idle');
@@ -330,9 +337,9 @@ export default function RecordScreen() {
     setTooShort(false);
     setHint(null);
     setRecording(true);
-    if (!isDemoMode && recordingRef.current) {
+    if (!isDemoMode && takeActiveRef.current) {
       try {
-        await recordingRef.current.startAsync(); // resumes after pause
+        recorder.record(); // resumes after pause
       } catch (err) {
         logger.warn('resume failed', err);
       }
@@ -340,7 +347,7 @@ export default function RecordScreen() {
     runInterval();
   };
 
-  /** Cancel / discard: stop, unload, back to idle. No pipeline call. */
+  /** Cancel / discard: stop the take, back to idle. No pipeline call. */
   const discard = async () => {
     stopTimer();
     setRecording(false);
@@ -351,14 +358,14 @@ export default function RecordScreen() {
     elapsedRef.current = 0;
     setHint(null);
     setStatus('idle');
-    await unloadSound();
-    await unloadRecorder();
+    removePlayer();
+    await abandonTake();
   };
 
   /** Throw away the reviewed take and start a fresh capture. */
   const reRecord = async () => {
-    await unloadSound();
-    await unloadRecorder();
+    removePlayer();
+    await abandonTake();
     setReview(false);
     setReviewUri(null);
     setHint(null);
@@ -366,18 +373,24 @@ export default function RecordScreen() {
   };
 
   /** Play back the reviewed take (real mode only). */
-  const play = async () => {
+  const play = () => {
     if (isDemoMode || !reviewUri) return;
     try {
-      await unloadSound();
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: reviewUri },
-        { shouldPlay: true },
-      );
-      soundRef.current = sound;
-      sound.setOnPlaybackStatusUpdate((s) => {
-        if (s.isLoaded && s.didJustFinish) void unloadSound();
+      removePlayer();
+      const player = createAudioPlayer({ uri: reviewUri });
+      playerRef.current = player;
+      player.addListener('playbackStatusUpdate', (status) => {
+        // A replaced player can still report; only the current one counts.
+        if (playerRef.current !== player) return;
+        if (status.error) {
+          logger.warn('playback failed', status.error);
+          setHint('Couldn’t play that back.');
+          removePlayer();
+        } else if (status.didJustFinish) {
+          removePlayer();
+        }
       });
+      player.play();
     } catch (err) {
       logger.warn('playback failed', err);
       setHint('Couldn’t play that back.');
@@ -387,7 +400,7 @@ export default function RecordScreen() {
   /** Commit the reviewed take to the pipeline. */
   const submitReview = () => {
     if (!reviewUri) return;
-    void unloadSound();
+    removePlayer();
     const store = useSessionStore.getState();
     store.setAudioUri(reviewUri);
     // One idempotency key per accepted take: retries reuse it (so a timeout
@@ -462,7 +475,7 @@ export default function RecordScreen() {
                   title="Play"
                   variant="secondary"
                   className="flex-1"
-                  onPress={() => void play()}
+                  onPress={play}
                 />
               ) : null}
               <Button

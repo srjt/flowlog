@@ -6,7 +6,7 @@
   },
   "build": {
     "base": {
-      "node": "20.19.4",
+      "node": "22.23.3",
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://ufxsnyymhwazgvyjkxdw.supabase.co",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_Uwhn2Gzl-CXWpfBOHnX43Q_dPOuYxMo",
@@ -26,7 +26,7 @@
       "distribution": "internal",
       "ios": {
         "simulator": false,
-        "image": "sdk-54"
+        "image": "sdk-58"
       }
     },
     "testflight": {
@@ -35,7 +35,7 @@
       "distribution": "store",
       "channel": "testflight",
       "ios": {
-        "image": "sdk-54"
+        "image": "sdk-58"
       }
     }
   },

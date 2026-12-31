@@ -26,35 +26,28 @@ gives me."** The plan, the target and the loop are in `docs/ROADMAP.md`.
 - **Active Sport:** BJJ (beachhead market)
 - **Stubbed Sport:** Golf (structure only)
 - **Last Updated:** 2026-06-20
-- **Build Status:** Migrating to **Expo SDK 54** (RN 0.81 / React 19.1 /
-  Reanimated 4). Reason: Apple requires the iOS 26 SDK (Xcode 26) for all App
-  Store / TestFlight uploads, and SDK 51 (RN 0.74) native modules crash at launch
-  on the iOS 26 runtime (expo-updates `ErrorRecovery` abort, then an RN
-  ExceptionsManager rethrow). After bumping deps, run `npx expo install --fix`
-  on a real machine, then `npm test` / `tsc --noEmit` / `expo export` to
-  re-verify. Before ANY cloud build, read **Builds** below — prefer `--local`
-  and validate under npm 10 first. See `docs/TESTFLIGHT.md`.
-- **New Architecture is ON** (`app.json` `newArchEnabled: true`) — Reanimated 4
-  requires it. **OTA updates are ON** (`updates.enabled: true`, channel
-  `testflight` in `eas.json`): JS-only fixes ship with
-  `npx eas-cli update --channel testflight` — no EAS build needed. NEVER bump
+- **Build Status:** On **Expo SDK 58** (RN 0.88 / React 19.3 / Reanimated 4.7),
+  minimum iOS 16.4. Reason: from April 2027 Apple requires the iOS 27 SDK
+  (Xcode 27). What changed, what is verified and what only a phone can prove:
+  `docs/SDK58_UPGRADE.md`. Past build failures: `docs/SDK54_UPGRADE.md`. Before
+  ANY cloud build, read **Builds** below — prefer `--local` and validate under
+  the image's npm first. See `docs/TESTFLIGHT.md`.
+- **New Architecture is always on** (SDK 55+ has no switch). **OTA updates are
+  ON** (`updates.enabled: true`, channel `testflight` in `eas.json`): JS-only fixes ship with
+  `npx eas-cli update --channel testflight --environment production` — no EAS
+  build needed, but read "Before the first OTA" in `docs/TESTFLIGHT.md`. NEVER bump
   `app.json` `version` in a JS-only change (runtimeVersion policy is
   `appVersion`; a bump orphans shipped builds off the update stream). Version
   bumps happen only alongside a planned EAS build. An App Store OTA carries
   fixes only; a new feature or route needs a reviewed build (see "What an OTA
   may carry" in `docs/TESTFLIGHT.md`).
-- **Toolchain (SDK 54 compatible):** `react-native@0.81`, `react@19.1`,
-  `nativewind@^4.2`, `react-native-reanimated@~4.3.2` +
-  `react-native-worklets@~0.8.3` (its worklet plugin must be last in
-  `babel.config.js`). Reanimated/worklets are INTENTIONALLY ahead of SDK 54's
-  pins (listed in `package.json` `expo.install.exclude`) — do NOT let
-  `expo install --fix` downgrade them; see `docs/SDK54_UPGRADE.md` build 22.
-  Worklets Bundle Mode was removed with 0.8.3. The app entry is `./index.js`
-  (loads `src/utils/errorReporter.ts` before expo-router so fatal JS errors
-  are readable). The old `metro@0.80.9` overrides have been REMOVED (SDK 54
-  needs metro 0.83). `expo-av` still works in 54 (removed in 55) — migrate to
-  `expo-audio` before SDK 55. Supersedes ADR 0009 (`docs/adr/`), which
-  applied only to SDK 51.
+- **Toolchain (SDK 58):** `react-native@0.88`, `react@19.3`, `nativewind@^4.2.7`,
+  and Expo's own pins for `react-native-reanimated` + `react-native-worklets`
+  (its worklet plugin must be last in `babel.config.js`; no Bundle Mode).
+  `npx expo install --fix` may manage every version. The app entry is
+  `./index.js` (loads `src/utils/errorReporter.ts` before expo-router so fatal JS
+  errors are readable). Audio is `expo-audio`. React Native is Expo's prebuilt
+  one; the old source build, fmt plugin and RN patch are gone.
 
 ## Builds — prefer LOCAL, spend EAS cloud builds carefully
 
@@ -64,8 +57,7 @@ resource. Treat every cloud build as costly.
 - **Default to local builds.** `npx eas-cli build --platform ios --profile
   <profile> --local` runs entirely on this Mac and does **NOT** consume the EAS
   build allotment. Use it for iteration and anything experimental. It needs
-  Xcode 26 + CocoaPods (already required for the iOS 26 SDK) and is slow with
-  `buildReactNativeFromSource: true`, but it's free and unlimited.
+  Xcode 27 + CocoaPods, and it's free and unlimited.
 - **Cloud builds are metered by the number STARTED, not by success** — a build
   that dies in "Install dependencies" still burns one from the monthly quota.
   So NEVER fire a cloud build just to "see if it works," and NEVER retry one
@@ -76,14 +68,14 @@ resource. Treat every cloud build as costly.
   1. Clean, committed tree (`eas.json` sets `requireCommit: true`).
   2. `npm test` / `npm run typecheck` / `npm run lint` / `npx expo export` green.
   3. **Validate the install phase under EAS's npm, not yours.** The EAS image
-     (node `20.19.4`) ships **npm 10.8.2**; local dev is often on npm 11, which
+     (node `22.23.3`) ships **npm 10.9.9**; local dev is often on npm 11, which
      dedupes nested deps (e.g. `tailwindcss/node_modules/yaml@2.9.0`) OUT of the
      lockfile that npm 10 still requires — so local `npm ci` passes but EAS
      fails "Install dependencies" with `Missing: … from lock file`. Always run
-     `npx npm@10.8.2 ci` and confirm exit 0 before spending a cloud build.
+     `npx npm@10.9.9 ci` and confirm exit 0 before spending a cloud build.
 - **Lockfile hygiene:** any change touching `package.json` (deps OR the `version`
   bump that accompanies a build) MUST regenerate `package-lock.json` with **npm
-  10.8.2** (`npx npm@10.8.2 install --package-lock-only`), never npm 11, and be
+  10.9.9** (`npx npm@10.9.9 install --package-lock-only`), never npm 11, and be
   committed together. A version bump without a matching lockfile fails EAS.
 
 ## Pipeline Runtime (IMPORTANT)
@@ -158,7 +150,7 @@ predicts).
 ## What Is Explicitly NOT Built Yet
 
 - Golf sport context content (structure exists, content is TODO)
-- Real audio recording (expo-av) — BUILT (web via MediaRecorder)
+- Real audio recording (expo-audio) — BUILT (web via MediaRecorder)
 - Supabase auth — BUILT (`src/services/AuthService.ts`); login/signup are real,
   plus Google/Apple OAuth (PKCE, no client secrets). OAuth providers must be
   enabled in the Supabase dashboard (server/config side).
