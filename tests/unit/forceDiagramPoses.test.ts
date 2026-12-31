@@ -291,6 +291,68 @@ describe('push, pull and pressure on the poses', () => {
   });
 });
 
+describe('frame, grip and movement on the poses', () => {
+  const pose = (id: string) => BJJ_DIAGRAM_POSES.find((p) => p.id === id)!;
+  const draw = (id: string, annotations: unknown[]) => {
+    const r = renderPose(pose(id), { specVersion: 1, base: id, annotations });
+    if (!r.ok) throw new Error(r.errors.join('; '));
+    return r;
+  };
+  const frame = {
+    type: 'frame',
+    anchor: 'your_left_foot_frame',
+    relation: { away_from: 'opp_hip' },
+  };
+
+  it('are outlined and named in one word, like the arrows', () => {
+    const { svg } = draw('de-la-riva-bottom', [
+      frame,
+      { type: 'grip', anchor: ['your_left_hand_grip', 'opp_right_hand'] },
+      {
+        type: 'movement-path',
+        anchor: 'your_right_foot_hook',
+        relation: { toward: 'opp_hip' },
+      },
+    ]);
+    for (const word of ['FRAME', 'GRIP', 'MOVE'])
+      expect(svg).toContain(`>${word}<`);
+    expect(svg).not.toContain('font-size="12.5"');
+  });
+
+  it('puts no pill on a mark, even where two marks are close', () => {
+    // The pressure pill used to hide the frame beside it.
+    const { tree } = draw('de-la-riva-bottom', [
+      { type: 'pressure', anchor: 'your_right_foot_hook' },
+      frame,
+    ]);
+    const nodes = elements(tree);
+    const pills = nodes
+      .filter((n) => n.tag === 'rect' && n.attrs.rx)
+      .map((n) => ['x', 'y', 'width', 'height'].map((k) => +n.attrs[k]!));
+    const bracket = nodes
+      .find((n) => n.tag === 'polyline')!
+      .attrs.points!.split(' ')
+      .map((xy) => xy.split(',').map(Number));
+    const core = nodes.find((n) => n.tag === 'circle')!.attrs;
+    expect(pills).toHaveLength(2);
+    for (const [x, y, w, h] of pills as [number, number, number, number][])
+      for (const [px, py] of [...bracket, [+core.cx!, +core.cy!]])
+        expect(px! > x && px! < x + w && py! > y && py! < y + h).toBe(false);
+  });
+
+  it('gives two feet moving to one place a single pill', () => {
+    const { svg } = draw(
+      'closed-guard-bottom',
+      ['left', 'right'].map((side) => ({
+        type: 'movement-path',
+        anchor: `your_${side}_foot_hook`,
+        relation: { toward: 'opp_shoulders' },
+      })),
+    );
+    expect(svg.match(/>MOVE</g)).toHaveLength(1);
+  });
+});
+
 describe('a drive', () => {
   const base = poseOf('half-guard').views[0].base;
   const errors = (drives: unknown) => {
