@@ -27,6 +27,9 @@ export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
  */
 export const DEFAULT_GEMINI_FALLBACK_MODEL = 'gemini-3.8-flash';
 
+/** Picks a diagram's arrows from a cue. Must be Gemini 3 or later. */
+export const DEFAULT_GEMINI_DIAGRAM_MODEL = 'gemini-helium';
+
 /**
  * Thinking for the fallback call. The athlete has already waited for one
  * failed call; at its own default this model took up to 13 s, and at `low`

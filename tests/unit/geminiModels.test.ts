@@ -79,7 +79,7 @@ describe('GeminiProvider', () => {
 
   it('warns when another model answered, and only then', async () => {
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
-    const provider = new GeminiProvider('key', 'asked');
+    const provider = new GeminiProvider('key', 'main', 'asked');
 
     respond('asked');
     await provider.generateDiagramSpec(request);

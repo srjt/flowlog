@@ -16,9 +16,11 @@
  * The client reference pipeline runs for real in
  * `tests/integration/FlowlogPipeline.test.ts`.
  */
+import { DEFAULT_GEMINI_DIAGRAM_MODEL } from '@/config/geminiModels';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { env } from '@/config/env';
 import { SupabaseStorageProvider } from '@/providers/storage/SupabaseStorageProvider';
 import { DIAGRAM_OUTCOMES } from '@/visualization/diagramStage';
 
@@ -244,9 +246,31 @@ describe('process-session makes the model call only behind the base check', () =
 describe('the server call (_shared/ai.ts)', () => {
   const fn = block(AI, /export async function generateDiagramSpec\(/);
 
-  it('uses the extraction model, never the coaching model', () => {
-    expect(fn).toMatch(/model: geminiModel\(\),/);
-    expect(fn).not.toMatch(/geminiCoachingModel/);
+  it('uses its own model, never the extraction or coaching model', () => {
+    expect(fn).toMatch(/model: geminiDiagramModel\(\),/);
+    expect(fn).not.toMatch(/geminiCoachingModel|geminiModel\(/);
+  });
+
+  it('defaults to the same model as the client', () => {
+    expect(AI).toContain(
+      "envOr('GEMINI_DIAGRAM_MODEL', DEFAULT_GEMINI_DIAGRAM_MODEL)",
+    );
+    expect(env.GEMINI_DIAGRAM_MODEL).toBe(DEFAULT_GEMINI_DIAGRAM_MODEL);
+  });
+
+  // Default thinking takes longer than the deadline.
+  it('asks for low thinking, and no other call does', () => {
+    expect(fn).toMatch(/thinkingLevel: 'low',/);
+    expect(AI.match(/thinkingLevel: 'low'/g)).toHaveLength(1);
+  });
+
+  // A weaker model draws more wrong pictures; the Cue as text is better.
+  it('never falls back to another model', () => {
+    expect(fn).toMatch(/noFallback: true,/);
+    expect(AI).toMatch(
+      /const fallback = opts\.noFallback \? '' : geminiFallbackModel\(\);/,
+    );
+    expect(AI.match(/noFallback: true/g)).toHaveLength(1);
   });
 
   it('supports both providers, the way extract does', () => {

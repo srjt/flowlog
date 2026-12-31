@@ -6,7 +6,10 @@
  * variable is missing or malformed, so misconfiguration fails fast and loud
  * rather than surfacing as a confusing runtime bug deep in the pipeline.
  */
-import { DEFAULT_GEMINI_MODEL } from '@/config/geminiModels';
+import {
+  DEFAULT_GEMINI_DIAGRAM_MODEL,
+  DEFAULT_GEMINI_MODEL,
+} from '@/config/geminiModels';
 
 /* eslint-disable no-restricted-syntax, no-restricted-properties */
 
@@ -121,6 +124,8 @@ export interface Env {
   OPENAI_CHAT_API_KEY: string;
   GEMINI_API_KEY: string;
   GEMINI_MODEL: string;
+  /** Picks a diagram's arrows; Gemini 3 or later. */
+  GEMINI_DIAGRAM_MODEL: string;
 
   // Payments
   REVENUECAT_API_KEY_IOS: string;
@@ -204,6 +209,11 @@ function buildEnv(): Env {
       'EXPO_PUBLIC_GEMINI_MODEL',
       DEFAULT_GEMINI_MODEL,
       process.env.EXPO_PUBLIC_GEMINI_MODEL,
+    ),
+    GEMINI_DIAGRAM_MODEL: optional(
+      'EXPO_PUBLIC_GEMINI_DIAGRAM_MODEL',
+      DEFAULT_GEMINI_DIAGRAM_MODEL,
+      process.env.EXPO_PUBLIC_GEMINI_DIAGRAM_MODEL,
     ),
 
     REVENUECAT_API_KEY_IOS: optional('REVENUECAT_API_KEY_IOS'),

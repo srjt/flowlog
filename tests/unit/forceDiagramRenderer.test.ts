@@ -166,8 +166,13 @@ describe('renderForceDiagram — every annotation appears in the static output',
   it('gives pressure a translucent static frame, not the solid disc the prototype showed without its keyframes', () => {
     const g = marks(golden('de-la-riva', 'heel-hamstring').tree)[1]!;
     expect(g.attrs['data-fd-type']).toBe('pressure');
-    for (const c of g.children as SvgElement[])
-      expect(Number(c.attrs.opacity)).toBeLessThan(1);
+    const circles = g.children as SvgElement[];
+    // Only a small core is solid; the rings let the contact show through.
+    const solid = circles.filter((c) => !('fill-opacity' in c.attrs));
+    expect(solid).toHaveLength(1);
+    expect(Number(solid[0]!.attrs.r)).toBeLessThan(12);
+    for (const c of circles.filter((x) => !solid.includes(x)))
+      expect(Number(c.attrs['fill-opacity'])).toBeLessThan(0.3);
   });
 
   it('keeps rotation arcs on the canvas', () => {
@@ -193,7 +198,7 @@ describe('renderForceDiagram — every annotation appears in the static output',
         [m[3], m[4]].map(Number),
         ...heads,
       ];
-      expect(heads).toHaveLength(8); // two arrowheads: no invented sense of rotation
+      expect(heads).toHaveLength(6); // two arrowheads: no invented sense of rotation
       for (const [x, y] of points) {
         expect(x).toBeGreaterThanOrEqual(0);
         expect(x).toBeLessThanOrEqual(CANVAS_W);
@@ -229,8 +234,8 @@ describe('renderForceDiagram — every annotation appears in the static output',
     });
     expect(direction(push.group)[0]).toBeGreaterThan(0);
     expect(direction(pull.group)[0]).toBeLessThan(0);
-    expect(push.svg).toContain("push into opponent's hip");
-    expect(pull.svg).toContain('pull to your hip');
+    expect(push.svg).toContain('>PUSH<');
+    expect(pull.svg).toContain('>PULL<');
     // Not told apart by colour alone: a pull rings what is held.
     expect(push.group.children.map((c) => (c as SvgElement).tag)).not.toContain(
       'circle',
@@ -262,7 +267,7 @@ describe('renderForceDiagram — every annotation appears in the static output',
       expect(m[3]).toBe(
         turnAngle(px('your_hip'), px('opp_hip'), px(side)) > 0 ? '1' : '0',
       );
-      expect(svg).toContain('turn toward');
+      expect(svg).toContain('>TURN<');
       senses.add(m[3]!);
     }
     // The two sides really are opposite turns.

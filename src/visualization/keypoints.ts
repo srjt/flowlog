@@ -65,6 +65,22 @@ export type RoleDef =
   | { lerp: { between: [string, string]; t: number } }
   | { point: Vec };
 
+/**
+ * How a limb pushes: from the joint `from`, in a straight line `through` either
+ * the limb's own contact (a foot drives along the leg) or whatever it pushes
+ * into (a knee shield drives from the chest at the target).
+ */
+export interface Drive {
+  /** `"person.joint"`. */
+  from: string;
+  through: 'anchor' | 'target';
+  /**
+   * The limb is free to go to what the cue names (a hand), so while it is still
+   * far from it, the push aims there rather than along the limb as posed.
+   */
+  free?: boolean;
+}
+
 export interface DiagramBase {
   /** Base id. A spec's `base` must equal it. */
   id: string;
@@ -80,6 +96,32 @@ export interface DiagramBase {
   people: Record<PersonId, Person>;
   /** Semantic role map: role name -> how to resolve it. */
   roles: Record<string, RoleDef>;
+  /**
+   * Role name -> how that limb pushes. A foot already on the hip is almost ON
+   * the point it pushes, so an arrow aimed at that point goes sideways; the
+   * line of the leg is the real direction. A role without an entry aims at its
+   * target.
+   */
+  drives?: Record<string, Drive>;
+  /**
+   * Roles that RISE when they move or push into the opponent: the hips of a
+   * player on their back. Drawn straight up, since the straight line to the
+   * opponent's body would show them sliding along the mat.
+   */
+  rises?: string[];
+  /**
+   * Role name -> what that contact is on, in words: "gripping their lead
+   * ankle". Told to the spec model, which cannot otherwise know which hand
+   * holds the ankle a cue says to pull.
+   */
+  touches?: Record<string, string>;
+  /**
+   * Roles whose own point is covered by another body part in this view: where a
+   * mark for the role can go instead (a visible part of the same limb), or
+   * null when none of it can be seen nearby. Only the mark moves; directions
+   * are still worked out from the role's true point.
+   */
+  shownAt?: Record<string, Vec | null>;
 }
 
 const hasOwn = (o: object, k: string): boolean =>
@@ -129,6 +171,19 @@ export function resolveRole(base: DiagramBase, role: string): Vec | null {
     return a && b ? lerp(a, b, def.lerp.t) : null;
   }
   return null;
+}
+
+/** The point a role's push starts driving from, or `null` when it has none. */
+export function driveOf(
+  base: DiagramBase,
+  role: string,
+): { from: Vec; through: Drive['through']; free: boolean } | null {
+  if (!base.drives || !hasOwn(base.drives, role)) return null;
+  const drive = base.drives[role];
+  const from = drive ? jointAt(base, drive.from) : null;
+  return drive && from
+    ? { from, through: drive.through, free: drive.free === true }
+    : null;
 }
 
 const OWNER_PREFIX: readonly [RegExp, PersonId][] = [
@@ -368,6 +423,72 @@ export function parseBase(input: unknown): BaseParse {
         if (def) roles[name] = def;
       }
 
+    let drives: DiagramBase['drives'];
+    if (input.drives !== undefined) {
+      if (!isRecord(input.drives)) errors.push('drives: not an object');
+      else {
+        drives = {};
+        for (const [name, raw] of Object.entries(input.drives)) {
+          const where = `drives.${name}`;
+          const d = isRecord(raw) ? raw : {};
+          if (!hasOwn(roles, name)) errors.push(`${where}: no such role`);
+          else if (!jointRefOk(people, d.from))
+            errors.push(`${where}.from: joint does not exist`);
+          else if (d.through !== 'anchor' && d.through !== 'target')
+            errors.push(`${where}.through: not "anchor" or "target"`);
+          else if (d.free !== undefined && typeof d.free !== 'boolean')
+            errors.push(`${where}.free: not true or false`);
+          else {
+            drives[name] = { from: d.from, through: d.through };
+            if (d.free) drives[name].free = true;
+          }
+        }
+      }
+    }
+
+    let rises: DiagramBase['rises'];
+    if (input.rises !== undefined) {
+      if (!Array.isArray(input.rises)) errors.push('rises: not a list');
+      else {
+        rises = [];
+        for (const name of input.rises as unknown[])
+          if (typeof name !== 'string' || !hasOwn(roles, name))
+            errors.push(`rises: no such role ${JSON.stringify(name)}`);
+          else rises.push(name);
+      }
+    }
+
+    let touches: DiagramBase['touches'];
+    if (input.touches !== undefined) {
+      if (!isRecord(input.touches)) errors.push('touches: not an object');
+      else {
+        touches = {};
+        for (const [name, raw] of Object.entries(input.touches)) {
+          if (!hasOwn(roles, name))
+            errors.push(`touches.${name}: no such role`);
+          else if (typeof raw !== 'string' || !/^[^\r\n]*\S[^\r\n]*$/.test(raw))
+            errors.push(`touches.${name}: not one line of text`);
+          else touches[name] = raw;
+        }
+      }
+    }
+
+    let shownAt: DiagramBase['shownAt'];
+    if (input.shownAt !== undefined) {
+      if (!isRecord(input.shownAt)) errors.push('shownAt: not an object');
+      else {
+        shownAt = {};
+        for (const [name, raw] of Object.entries(input.shownAt)) {
+          const v = raw === null ? null : (parseVec(raw) ?? undefined);
+          if (!hasOwn(roles, name))
+            errors.push(`shownAt.${name}: no such role`);
+          else if (v === undefined)
+            errors.push(`shownAt.${name}: not a point on the canvas, or null`);
+          else shownAt[name] = v;
+        }
+      }
+    }
+
     if (errors.length > 0 || !people.you || !people.opp)
       return { ok: false, errors };
     const base: DiagramBase = {
@@ -378,6 +499,10 @@ export function parseBase(input: unknown): BaseParse {
     };
     if (typeof input.view === 'string') base.view = input.view;
     if (typeof input.youAre === 'string') base.youAre = input.youAre;
+    if (drives) base.drives = drives;
+    if (rises) base.rises = rises;
+    if (touches) base.touches = touches;
+    if (shownAt) base.shownAt = shownAt;
     return { ok: true, base };
   } catch {
     // Exotic input (a throwing getter, a proxy). Not a usable base.

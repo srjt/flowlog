@@ -59,6 +59,7 @@ supabase secrets set AI_PROVIDER=gemini             # analysis on Gemini
 # supabase secrets set GEMINI_MODEL=gemini-3.5-flash-lite       # extraction
 # supabase secrets set GEMINI_COACHING_MODEL=gemini-3.1-pro-preview # writes the cue; unset = GEMINI_MODEL
 # supabase secrets set GEMINI_FALLBACK_MODEL=gemini-3.8-flash   # when a model is down; Gemini 3 or later
+# supabase secrets set GEMINI_DIAGRAM_MODEL=gemini-helium      # picks a diagram's arrows; Gemini 3 or later
 ```
 
 Production runs transcription on **Whisper** (switched 2026-07-10): Gemini's

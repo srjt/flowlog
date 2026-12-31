@@ -175,6 +175,15 @@ describe('parseSpecResponse — a valid constrained response passes', () => {
     expect(r.status === 'spec' && r.spec.specVersion).toBe(SPEC_VERSION);
   });
 
+  it('with its list of actions, which is working and never stored', () => {
+    const r = parseSpecResponse(
+      { ...answer, actions: [{ do: 'dig', part: 'heel', role: 'hook_heel' }] },
+      dlr,
+    );
+    expect(r.status === 'spec' && r.spec).toEqual(golden);
+    expect(r.status === 'spec' && r.warnings).toEqual([]);
+  });
+
   it('truncated to the soft cap, with a warning', () => {
     const long = {
       ...answer,

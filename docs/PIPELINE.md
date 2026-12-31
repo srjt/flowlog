@@ -30,7 +30,7 @@ same stages, fully unit-tested with mocked providers. The edge function mirrors
 it. When you change pipeline behaviour, change both and keep the tests green.
 
 **The mirror is hand-maintained, and it has already drifted once.** Grounding
-was added to the client providers and to the edge function's *signature*, but
+was added to the client providers and to the edge function's _signature_, but
 the edge function never filled `{{GROUNDING}}` — so for every production
 session the prompt carried the literal placeholder and no mechanics, while
 `sessions.grounding` recorded `grounded` with the injected record ids. Nothing
@@ -75,7 +75,7 @@ All downstream stages use this context — never hardcoded sport logic.
 - Provider: `IAIProvider` (active: Claude)
 - Prompt: `sportContext.coachingPrompt`
 - Input: structured JSON from extraction + last 5 session mistakes + skill level
-  + dominant weakness
+  - dominant weakness
 - Output: `CoachingOutput` with 25-word cue
 - Rule: coaching prompt receives structured JSON only, never raw transcript
 
@@ -107,9 +107,9 @@ never change it, and nothing it does can fail the Session.
   `src/sports/{sport}/`) has a base for the Session's canonical position
   (`targetPositionId`). Bases are keyed by the sided id (`de-la-riva-bottom`).
 - The call: `IAIProvider.generateDiagramSpec` / `generateDiagramSpec` in
-  `supabase/functions/_shared/ai.ts`, on the extraction model (`GEMINI_MODEL`,
-  default in `src/config/geminiModels.ts`),
-  JSON mode, temperature 0, aborted after `SPEC_STAGE_TIMEOUT_MS` (6 s). The
+  `supabase/functions/_shared/ai.ts`, on its own model (`GEMINI_DIAGRAM_MODEL`,
+  default in `src/config/geminiModels.ts`) with thinking set to `low` and no
+  fallback model, JSON mode, temperature 0, aborted after `SPEC_STAGE_TIMEOUT_MS` (6 s). The
   structured-output schema is built but NOT sent natively (Gemini's
   `responseSchema` rejects the `additionalProperties` it relies on), so the
   constraints travel in the prompt and `parseSpecResponse` + `validateSpec`
@@ -127,6 +127,13 @@ never change it, and nothing it does can fail the Session.
   bumped. `no_base` grouped by `target_position_id` is phase c's authoring
   backlog.
 - No processing step: the stage adds nothing to the UI's step list.
+- **Poses approved, not registered.** `src/sports/bjj/bjjDiagramPoses.ts` holds
+  five owner-approved guard poses, each seen from one or two angles with its
+  picture in `src/sports/bjj/diagrams/`. `renderPose`
+  (`src/visualization/poses.ts`) picks the angle from the spec, because the
+  clearest view depends on the cue. Nothing that ships imports them. Before
+  registering any: measure the cue-to-spec step on them, and decide how to
+  choose between the two closed guard poses, which share one position id.
 
 ## Stage 4: Persistence
 
