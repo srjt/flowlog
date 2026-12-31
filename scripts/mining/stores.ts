@@ -13,10 +13,11 @@
  * `flowlog-records-local-all` exactly. The defaults still pointed at
  * `flowlog-records`, the earlier Gemini corpus (1,874 records, a 1,637-entry
  * mapping), so following the written publish steps would have merged that
- * corpus over production. Nine stores exist on the mining machine. The other
- * seven (`-q32`, `-gemma`, `-gemfix`, `-local-chunked`, and so on) are the
- * evidence behind past model comparisons, and they stay exactly where they
- * are. So does `flowlog-records`: it is no longer the default, not deleted.
+ * corpus over production. `flowlog-records` is no longer the default, but it
+ * stays on disk: several scripts in `scripts/experiments/` and
+ * `scripts/replay/` read it. The stores behind past model comparisons
+ * (`-q32`, `-gemma`, `-gemfix`, `-local-chunked`, and so on) were archived and
+ * deleted on 2026-12-30. They are in `~/flowlog-backups/20261230-1603/`.
  *
  * To ask which store is canonical without reading this file:
  *

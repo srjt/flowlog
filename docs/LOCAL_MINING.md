@@ -754,6 +754,11 @@ scripts/experiments/blind-compare.sh ~/flowlog-records-q32c \
   --reference ~/flowlog-records-gemfix --sample 18 --key
 ```
 
+Those two stores were archived and deleted on 2026-12-30. To repeat this exact
+comparison, unpack `other-stores-and-baseline.tar.gz` from
+`~/flowlog-backups/20261230-1603/` into an empty folder and pass the paths of
+the unpacked stores. For a new comparison, pass your own.
+
 Both sides must be mined by the CURRENT prompt — comparing against the corpus
 scores the prompt change rather than the model, which is the mistake that
 produced the misleading counter result above.
