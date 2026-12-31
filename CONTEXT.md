@@ -113,6 +113,11 @@ _Avoid_: states, scenarios
 The one main error Extraction identifies in a Session. Singular by design.
 _Avoid_: error, fault, problem, issue
 
+**Athlete controls**:
+The grips, hooks and frames the user says they had, lost or tried when the Key
+mistake happened. Passed to the coaching stage; not stored on the Session.
+_Avoid_: holds, connections (and don't confuse with the experiment's control arm)
+
 **Target position**:
 The specific position the Cue is aimed at improving.
 _Avoid_: focus (reserve "focus" for Focus area)

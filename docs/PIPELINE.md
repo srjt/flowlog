@@ -69,6 +69,12 @@ All downstream stages use this context — never hardcoded sport logic.
 - Output: strict JSON `ExtractionOutput`
 - Rule: extraction prompt does NOT generate coaching. Separation is intentional
   and must be maintained.
+- `athleteControls` lists the grips, hooks and frames the athlete had, lost or
+  tried. Coaching never sees the transcript, so anything missing here is unknown
+  to it. A grip that names a word the athlete never said is dropped in code
+  (`controlTerms` in the sport context). When the list is empty the coaching prompt is unchanged. It is not a
+  Session column: `session_prompts` keeps the prompt as sent
+  (`src/sports/athleteControls.ts`).
 
 ## Stage 2b: Coaching Generation
 

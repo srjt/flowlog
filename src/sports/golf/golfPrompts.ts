@@ -20,6 +20,7 @@ It must return STRICT JSON matching:
   "perspective": string,         // golf has no top/bottom — always "unknown" until a golf-specific axis is defined
   "keyMistake": string,
   "opponentAction": string,      // golf has no opponent — repurpose as "course/condition challenge"
+  "athleteControls": string[],   // always [] until a golf-specific meaning is defined
   "sentiment": string,           // one of: {{SENTIMENT_LABELS}}
   "rawTranscript": string
 }

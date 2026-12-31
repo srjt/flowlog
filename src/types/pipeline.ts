@@ -68,6 +68,13 @@ export interface ExtractionOutput {
    * the recorder's toggle.
    */
   statedGi: GiContext | 'unknown';
+  /**
+   * Grips, hooks and frames the athlete had, lost or tried in the exchange the
+   * key mistake happened in, e.g. `"knee shield (lost)"`. Reaches the coaching
+   * prompt only. Not a column: `session_prompts` already keeps the prompt as
+   * sent. Absent and empty both mean "none stated".
+   */
+  athleteControls?: string[];
 }
 
 // ── Grounding (Stage 2a½) ───────────────────────────────────────────────────

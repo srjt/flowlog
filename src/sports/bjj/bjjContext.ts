@@ -1,4 +1,5 @@
 import type { ISportContext } from '@/sports/ISportContext';
+import { BJJ_CONTROL_TERMS } from '@/sports/bjj/bjjControlTerms';
 import { BJJ_DIAGRAM_LIBRARY } from '@/sports/bjj/bjjDiagramBases';
 import { BJJ_POSITIONS, normalizePosition } from '@/sports/bjj/bjjPositions';
 import { BJJ_VOCABULARY_FLAT } from '@/sports/bjj/bjjVocabulary';
@@ -30,6 +31,7 @@ export const bjjContext: ISportContext = {
   normalizePosition,
   // Empty until phase c (#136): every Session records `no_base`, no call.
   diagram: BJJ_DIAGRAM_LIBRARY,
+  controlTerms: BJJ_CONTROL_TERMS,
   minRecordingSeconds: 20,
   maxRecordingSeconds: 90,
 };

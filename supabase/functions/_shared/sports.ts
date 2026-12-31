@@ -19,6 +19,7 @@ import {
   BJJ_POSITIONS,
   normalizePosition as normalizeBjjPosition,
 } from '../../../src/sports/bjj/bjjPositions.ts';
+import { BJJ_CONTROL_TERMS } from '../../../src/sports/bjj/bjjControlTerms.ts';
 import { BJJ_VOCABULARY_FLAT } from '../../../src/sports/bjj/bjjVocabulary.ts';
 // The same base library the client registers (#135), not a copy.
 import { BJJ_DIAGRAM_LIBRARY } from '../../../src/sports/bjj/bjjDiagramBases.ts';
@@ -53,6 +54,8 @@ export interface ServerSportContext {
    * then records `no_base` and makes no spec call.
    */
   diagram?: DiagramLibrary;
+  /** Grip words that must have been said. See src/sports/athleteControls.ts. */
+  controlTerms?: string[];
   minRecordingSeconds: number;
   maxRecordingSeconds: number;
 }
@@ -70,6 +73,7 @@ const bjj: ServerSportContext = {
   normalizePosition: normalizeBjjPosition,
   // Empty until phase c (#136): every Session records `no_base`, no call.
   diagram: BJJ_DIAGRAM_LIBRARY,
+  controlTerms: BJJ_CONTROL_TERMS,
   minRecordingSeconds: 20,
   maxRecordingSeconds: 90,
 };

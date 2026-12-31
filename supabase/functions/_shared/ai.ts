@@ -7,6 +7,11 @@
 
 import type { ServerSportContext } from './sports.ts';
 // Single-sourced with the client: the two must build the same prompt.
+import {
+  athleteControlsSection,
+  normaliseAthleteControls,
+  spokenControls,
+} from '../../../src/sports/athleteControls.ts';
 import { groundingSection } from '../../../src/sports/grounding.ts';
 import type {
   CoachingOutput,
@@ -260,6 +265,11 @@ export async function extract(
       parsed.statedGi === 'gi' || parsed.statedGi === 'no-gi'
         ? parsed.statedGi
         : 'unknown',
+    athleteControls: spokenControls(
+      normaliseAthleteControls(parsed.athleteControls),
+      transcript,
+      sport.controlTerms,
+    ),
     ...judgeSufficiency(
       transcript,
       parsed.hasCoachableContent,
@@ -319,6 +329,7 @@ export async function generateCoaching(
     SKILL_LEVEL: skillLevel,
     KEY_MISTAKE: extraction.keyMistake,
     OPPONENT_ACTION: extraction.opponentAction,
+    ATHLETE_CONTROLS: athleteControlsSection(extraction.athleteControls),
     POSITIONS_VISITED: extraction.positionsVisited.join(', ') || 'none',
     RECENT_MISTAKES: recentMistakes.join('; ') || 'none recorded',
     // The door the whole mining pipeline exists to reach. Omitting this key

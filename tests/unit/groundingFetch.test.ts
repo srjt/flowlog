@@ -169,9 +169,9 @@ describe('the pipeline version boundary', () => {
     expect(excluded).not.toContain(version);
   });
 
-  // Migration 021 documents the 1.3.0 boundary in prose; it must name the
-  // version the code actually ships or the caveat points at nothing.
-  it('is the version migration 021 names as the re-analysis boundary', () => {
+  // Migration 021 documents the re-analysis boundary in prose; it must name the
+  // version that introduced it or the caveat points at nothing.
+  it('keeps 1.3.0 as the re-analysis boundary migration 021 names', () => {
     const migration021 = readFileSync(
       join(
         __dirname,
@@ -179,7 +179,7 @@ describe('the pipeline version boundary', () => {
       ),
       'utf8',
     );
-    expect(migration021).toContain(`before ${version}`);
+    expect(migration021).toContain('before 1.3.0');
   });
 });
 

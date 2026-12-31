@@ -260,6 +260,8 @@ export function buildTodaysPrompt(
     SKILL_LEVEL: skillLevel,
     KEY_MISTAKE: keyMistake,
     OPPONENT_ACTION: row.opponent_action ?? '',
+    // Not stored on the Session, so it cannot be rebuilt here; see the caveat.
+    ATHLETE_CONTROLS: '',
     POSITIONS_VISITED: (row.positions_visited ?? []).join(', ') || 'none',
     RECENT_MISTAKES: ctx.recentMistakes.join('; ') || 'none recorded',
     GROUNDING: groundingSection(records),
@@ -273,6 +275,7 @@ export function buildTodaysPrompt(
     `Recent mistakes are this athlete's ${RECENT_MISTAKES_WINDOW} latest other sessions, as of today.`,
     "Base prompt only: the quality gate's stricter retry wording is not included.",
     'Records are injected whenever any survive, as in the grounded arm.',
+    'Grips and hooks the athlete described are not stored on the session, so they are missing here.',
   ];
   if (!ctx.skillLevel?.trim()) {
     caveats.push('The athlete has no skill level on their profile.');

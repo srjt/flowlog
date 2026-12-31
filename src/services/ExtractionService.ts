@@ -1,6 +1,7 @@
 import { PIPELINE_CONFIG } from '@/constants/pipelineConfig';
 import { aiProvider } from '@/providers/ai';
 import type { IAIProvider } from '@/providers/ai';
+import { spokenControls } from '@/sports/athleteControls';
 import type { GiContext } from '@/sports/giContext';
 import type { ISportContext } from '@/sports/ISportContext';
 import type { ExtractionOutput, ExtractionPerspective } from '@/types/pipeline';
@@ -71,6 +72,11 @@ export class ExtractionService {
       perspective,
       statedGi,
       rawTranscript: transcript,
+      athleteControls: spokenControls(
+        extraction.athleteControls,
+        transcript,
+        sportContext.controlTerms,
+      ),
       ...sufficiency,
     };
   }

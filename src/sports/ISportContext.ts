@@ -58,6 +58,12 @@ export interface ISportContext {
    */
   diagram?: DiagramLibrary;
 
+  /**
+   * Words that claim a specific grip, hook or frame. Extraction may only report
+   * one the athlete actually said. Optional: without it nothing is dropped.
+   */
+  controlTerms?: string[];
+
   /** Recording bounds for this sport (seconds). */
   minRecordingSeconds: number;
   maxRecordingSeconds: number;

@@ -9,6 +9,10 @@ import type {
   SpecRequest,
 } from '@/providers/ai/IAIProvider';
 import { groundingSection } from '@/services/GroundingService';
+import {
+  athleteControlsSection,
+  normaliseAthleteControls,
+} from '@/sports/athleteControls';
 import { logCost } from '@/utils/cost';
 import { logger } from '@/utils/logger';
 
@@ -78,6 +82,7 @@ export class ClaudeProvider implements IAIProvider {
       perspective: parsed.perspective ?? 'unknown',
       // Same contract as perspective: validated downstream, never trusted here.
       statedGi: parsed.statedGi ?? 'unknown',
+      athleteControls: normaliseAthleteControls(parsed.athleteControls),
     };
   }
 
@@ -87,6 +92,9 @@ export class ClaudeProvider implements IAIProvider {
       SKILL_LEVEL: input.skillLevel,
       KEY_MISTAKE: input.extraction.keyMistake,
       OPPONENT_ACTION: input.extraction.opponentAction,
+      ATHLETE_CONTROLS: athleteControlsSection(
+        input.extraction.athleteControls,
+      ),
       POSITIONS_VISITED: input.extraction.positionsVisited.join(', ') || 'none',
       RECENT_MISTAKES: input.recentMistakes.join('; ') || 'none recorded',
       GROUNDING: groundingSection(input.groundingRecords ?? []),

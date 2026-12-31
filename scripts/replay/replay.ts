@@ -199,6 +199,8 @@ async function main() {
     )
       .replaceAll('{{KEY_MISTAKE}}', extraction.keyMistake)
       .replaceAll('{{OPPONENT_ACTION}}', extraction.opponentAction)
+      // Not stored on a session, so a replay cannot supply it.
+      .replaceAll('{{ATHLETE_CONTROLS}}', '')
       .replaceAll(
         '{{POSITIONS_VISITED}}',
         extraction.positionsVisited.join(', ') || 'none',

@@ -66,6 +66,7 @@ Read the transcript and return STRICT JSON matching exactly this schema — no m
   "perspective": string,          // exactly one of: "top", "bottom", "unknown". See PERSPECTIVE below.
   "keyMistake": string,           // the single most important mistake the practitioner describes or implies. One sentence. If none is clear, the most notable struggle.
   "opponentAction": string,       // what the opponent/training partner was doing that mattered most. One sentence.
+  "athleteControls": string[],    // what the practitioner was holding or had in place when the key mistake happened. See ATHLETE CONTROLS below. Empty array if none stated.
   "statedGi": string,             // exactly one of: "gi", "no-gi", "unknown". See GI CONTEXT below.
   "sentiment": string,            // exactly one of: {{SENTIMENT_LABELS}}
   "rawTranscript": string         // echo the transcript back verbatim
@@ -110,6 +111,32 @@ guard is "bottom"; passing one is "top".
 **Return "unknown" rather than guessing.** A wrong side produces confident coaching aimed at
 the opposite situation, which is worse than no side at all.
 
+ATHLETE CONTROLS — what the practitioner had hold of when it went wrong:
+
+The coach never sees this transcript. If a grip is not listed here, the coach will not
+know a hand or leg is already busy, and may tell them to use it for something else.
+
+List each grip, hook, frame, underhook or locked submission the PRACTITIONER had or tried
+for in the exchange the KEY MISTAKE happened in. At most 6, the most important first.
+- Keep the details they gave: which hand or leg, which side, what it was attached to, and
+  words that change the technique ("far-side", "reverse", "arm-in").
+- End each one with its state in brackets:
+  "(held)"  — they still had it when things went wrong
+  "(lost)"  — they had it and the opponent beat or broke it
+  "(tried)" — they went for it and never secured it
+- Example: ["cross-collar grip with the right hand (held)", "knee shield (lost)", "ankle grip (tried)"]
+
+Leave out everything else. A made-up grip misleads the coach more than a missing one:
+- The name of a guard or position is NOT a grip. "I was playing spider guard" tells you
+  nothing about their sleeve grips or hooks unless they also say so.
+- The transcript is made by a machine and mishears terms. If a phrase is unclear, leave it
+  out. Never turn it into the technique it sounds like.
+- Sweeps, passes, takedowns and positions are not controls. Neither is a submission they
+  had already given up to attack something else.
+- Not what they wondered about trying ("should I have grabbed the sleeve?").
+- Not the opponent's grips, hooks or frames. Those belong in opponentAction.
+- If they named none of their own, return []. That is common and correct.
+
 GI CONTEXT — whether they say what they were wearing:
 
 Report "gi" or "no-gi" ONLY when the practitioner states the context of the session
@@ -144,7 +171,7 @@ You receive structured JSON about a practitioner's session and their recent hist
 INPUT:
 - Skill level: {{SKILL_LEVEL}}
 - This session's key mistake: {{KEY_MISTAKE}}
-- Opponent action: {{OPPONENT_ACTION}}
+- Opponent action: {{OPPONENT_ACTION}}{{ATHLETE_CONTROLS}}
 - Positions visited: {{POSITIONS_VISITED}}
 - Recent recurring mistakes (last sessions): {{RECENT_MISTAKES}}
 - Dominant weakness so far: {{DOMINANT_WEAKNESS}}{{GROUNDING}}
