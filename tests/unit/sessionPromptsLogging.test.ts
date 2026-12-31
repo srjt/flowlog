@@ -50,10 +50,13 @@ describe('generateCoaching reports what it sent', () => {
     // geminiGenerate must tell the caller which model replied, AFTER any
     // retry — not before it.
     const fn = AI.slice(AI.indexOf('async function geminiGenerate'));
-    const reported = fn.indexOf('opts.onModelUsed?.(model)');
+    const reported = fn.indexOf('opts.onModelUsed?.(answered)');
     const retried = fn.indexOf('model = fallback');
     expect(retried).toBeGreaterThan(-1);
     expect(reported).toBeGreaterThan(retried);
+    // From the response, because Google can answer a retired name with
+    // another model.
+    expect(fn).toContain('const answered = answeredModel(data, model);');
   });
 
   it('only falls back on a transient status, and never to itself', () => {
