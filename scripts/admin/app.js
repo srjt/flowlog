@@ -50,7 +50,7 @@ const GROUNDING = {
   grounded: ['Grounded', 'Records were selected for the coaching prompt.'],
   withheld: [
     'Withheld',
-    'Records were available, but the experiment held them back (control arm).',
+    'Records were available but not used: grounding is off (1.4.0 on), or the experiment held them back (before).',
   ],
   no_position: [
     'No position',

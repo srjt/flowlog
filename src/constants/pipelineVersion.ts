@@ -23,6 +23,9 @@
  *          database's exact count (020).
  *   1.3.0  re-analysis writes the grounding provenance it changes the truth of,
  *          and honours the session's existing arm (021).
+ *   1.4.0  grounding is switched off (ADR 0012). `withheld` now means "records
+ *          existed and grounding was off", not "drawn into the control arm", so
+ *          don't compare these rows with grounded ones as an experiment.
  *
  * What the version can and cannot segment for 1.3.0: re-analysis stamps the
  * version CURRENT AT THE TIME, so a row re-analysed under 1.0.0 still reads
@@ -34,4 +37,4 @@
  * or how a stored value should be read. A new column that describes itself
  * does not need a bump (migrations 022 and 024 set that precedent).
  */
-export const PIPELINE_VERSION = '1.3.0';
+export const PIPELINE_VERSION = '1.4.0';

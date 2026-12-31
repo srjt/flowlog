@@ -215,9 +215,8 @@ Deno.serve(async (req: Request) => {
         user.id,
         existing.sport_key,
       );
-      // Re-analysis regenerates the cue, so it needs the same grounding the
-      // original run had — otherwise correcting a transcript would quietly
-      // downgrade the cue from grounded to not.
+      // Re-analysis regenerates the cue, so it looks records up the same way
+      // the original run did. Whether any are used is decided by `reArm` below.
       const rePool = await loadGroundingRecords(
         existing.sport_key,
         candidatePositions(extraction),
@@ -240,9 +239,10 @@ Deno.serve(async (req: Request) => {
       // The arm is INHERITED, not re-drawn (#117). Re-analysis used to ground
       // unconditionally and never consult the experiment at all, so a session
       // in the control arm silently received a grounded cue while its row went
-      // on reading `withheld`. Harmless at GROUNDING_ROLLOUT = 1, which is why
-      // it went unnoticed — and live again the moment a holdout returns, which
-      // `experiment.ts` explicitly anticipates.
+      // on reading `withheld`.
+      //
+      // While GROUNDING_ROLLOUT is 0 the inherited arm is ignored and nothing
+      // is grounded, whatever the first run did (ADR 0012).
       //
       // The original key cannot be rebuilt (see `inheritedArm`), so the row's
       // own recorded arm is the assignment. Eligibility is recomputed from the

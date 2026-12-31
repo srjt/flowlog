@@ -100,6 +100,7 @@ snippet
 Supplying the Coaching records most relevant to a Session's Key mistake to the
 coaching step, so the Cue rests on vetted mechanics rather than the model's
 general knowledge. Every Session either was grounded or records why it was not.
+Switched off since ADR 0012: no new Cue is grounded.
 _Avoid_: RAG, retrieval, injection
 
 ### What a Session records
