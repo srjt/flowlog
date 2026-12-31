@@ -353,6 +353,159 @@ describe('frame, grip and movement on the poses', () => {
   });
 });
 
+describe('marks a reviewer found drawn badly', () => {
+  const marksOf = (tree: SvgElement) => having(tree, 'data-fd-annotation');
+  const count = (svg: string, word: string) =>
+    svg.split(`>${word}<`).length - 1;
+  const tags = (n: SvgElement, tag: string) =>
+    elements(n).filter((e) => e.tag === tag);
+
+  it('joins a grip to its hand only when the hand is there', () => {
+    const grip = (hand: string, held: string) =>
+      marksOf(
+        draw('closed-guard', [{ type: 'grip', anchor: [hand, held] }]).tree,
+      )[0]!;
+    const near = grip('your_left_hand_grip', 'opp_right_hand');
+    const far = grip('your_right_hand', 'opp_head');
+    expect(tags(near, 'polyline')).toHaveLength(2);
+    expect(tags(far, 'polyline')).toHaveLength(0);
+    // What is held keeps its ring either way.
+    expect(tags(far, 'circle')).toHaveLength(2);
+  });
+
+  it.each(['movement-path', 'force'])(
+    'lifts your hips straight up when a %s sends them into the opponent',
+    (type) => {
+      const { svg, tree } = draw('closed-guard', [
+        { type, anchor: 'your_hip', relation: { toward: 'opp_hip' } },
+      ]);
+      expect(count(svg, 'LIFT')).toBe(1);
+      expect(svg).not.toMatch(/>(MOVE|PUSH)</);
+      const dots = tags(marksOf(tree)[0]!, 'line')[0]!.attrs;
+      expect(dots.x2).toBe(dots.x1);
+      expect(Number(dots.y2)).toBeLessThan(Number(dots.y1));
+    },
+  );
+
+  it('leaves every other movement going where it is sent', () => {
+    const { svg } = draw('closed-guard-bottom', [
+      {
+        type: 'movement-path',
+        anchor: 'your_left_foot_hook',
+        relation: { toward: 'opp_shoulders' },
+      },
+    ]);
+    expect(svg).toContain('>MOVE<');
+    expect(svg).not.toContain('>LIFT<');
+  });
+
+  it('aims a hand that is still far away at what it pushes', () => {
+    const { tree } = draw('de-la-riva-bottom', [
+      {
+        type: 'force',
+        anchor: 'your_left_hand',
+        relation: { toward: 'opp_right_knee' },
+      },
+    ]);
+    const { base } = poseOf('de-la-riva-bottom').views[0];
+    expect(
+      cosine(
+        dirOf(having(tree, 'data-fd-dir')[0]!),
+        joint(base, 'you', 'l_hand'),
+        joint(base, 'opp', 'r_knee'),
+      ),
+    ).toBeGreaterThan(0.99);
+  });
+
+  it('spans two feet framing the same hips with one bracket, and keeps separate frames apart', () => {
+    const frame = (anchor: string, away_from: string) => ({
+      type: 'frame',
+      anchor,
+      relation: { away_from },
+    });
+    const feet = draw('open-guard-bottom-standing', [
+      frame('your_left_foot_frame', 'opp_hip'),
+      frame('your_right_foot_frame', 'opp_hip'),
+    ]);
+    expect(count(feet.svg, 'FRAME')).toBe(1);
+    expect(marksOf(feet.tree)).toHaveLength(1);
+    const apart = draw('half-guard', [
+      frame('your_left_hand', 'opp_shoulders'),
+      frame('your_left_knee', 'opp_chest'),
+    ]);
+    expect(count(apart.svg, 'FRAME')).toBe(2);
+  });
+
+  it('faces a frame along the leg once the foot is on what it holds off', () => {
+    const { base } = poseOf('de-la-riva-bottom').views[0];
+    const r = renderForceDiagram(
+      base,
+      specOf(base.id, [
+        {
+          type: 'frame',
+          anchor: 'your_left_foot_frame',
+          relation: { away_from: 'opp_hip' },
+        },
+      ]),
+    );
+    if (!r.ok) throw new Error(r.errors.join('; '));
+    const [endA, barA] = tags(r.tree, 'polyline')[0]!
+      .attrs.points!.split(' ')
+      .map((xy) => xy.split(',').map(Number) as Vec) as [Vec, Vec];
+    const prong: Vec = [barA[0] - endA[0], barA[1] - endA[1]];
+    const size = Math.hypot(...prong);
+    const foot = base.roles.your_left_foot_frame as { point: Vec };
+    expect(
+      cosine(
+        [prong[0] / size, prong[1] / size],
+        joint(base, 'you', 'l_hip'),
+        toPx(foot.point),
+      ),
+    ).toBeGreaterThan(0.99);
+  });
+
+  it('never lets the edge push a pill onto its own arrowhead', () => {
+    const { tree } = draw('half-guard', [
+      {
+        type: 'force',
+        anchor: 'your_left_hand',
+        relation: { toward: 'opp_shoulders' },
+      },
+    ]);
+    const [x, y, w, h] = pills(tree)[0]!;
+    const [px, py] = tags(marksOf(tree)[0]!, 'polygon')[0]!
+      .attrs.points!.split(' ')[3]!
+      .split(',')
+      .map(Number) as Vec;
+    expect(px > x! && px < x! + w! && py > y! && py < y! + h!).toBe(false);
+  });
+
+  it('draws a turn as boldly as the other marks', () => {
+    const { svg } = draw('half-guard', [
+      {
+        type: 'rotation',
+        anchor: 'your_left_knee',
+        relation: { around: 'your_hip' },
+      },
+    ]);
+    expect(svg).toContain('>TURN<');
+    expect(svg).not.toContain('font-size="12.5"');
+  });
+});
+
+describe('what rises', () => {
+  const base = poseOf('closed-guard').views[0].base;
+  it('must be a list of roles', () => {
+    const errors = (rises: unknown) => {
+      const p = parseBase({ ...base, rises });
+      return p.ok ? [] : p.errors;
+    };
+    expect(errors(['your_hip'])).toEqual([]);
+    expect(errors(['nobody'])).toEqual(['rises: no such role "nobody"']);
+    expect(errors('your_hip')).toEqual(['rises: not a list']);
+  });
+});
+
 describe('a drive', () => {
   const base = poseOf('half-guard').views[0].base;
   const errors = (drives: unknown) => {
@@ -369,6 +522,9 @@ describe('a drive', () => {
     expect(errors({ your_hip: { from: 'you.hip', through: 'up' } })).toEqual([
       'drives.your_hip.through: not "anchor" or "target"',
     ]);
+    expect(
+      errors({ your_hip: { from: 'you.hip', through: 'anchor', free: 1 } }),
+    ).toEqual(['drives.your_hip.free: not true or false']);
     expect(errors([])).toEqual(['drives: not an object']);
   });
 });

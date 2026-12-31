@@ -24,17 +24,17 @@
  *   pulse  — a pressure core breathing in place
  *   halo   — a pressure halo breathing in place
  *
- * PUSH, PULL, PRESSURE, FRAME, GRIP AND MOVE carry the cue, so they are drawn
- * to be read over a photograph-like figure at phone size: a solid mark with a
+ * PUSH, PULL, PRESSURE, FRAME, GRIP, MOVE, LIFT AND TURN carry the cue, so they
+ * are drawn to be read over a photograph-like figure at phone size: a solid mark with a
  * light outline, and a one-word pill. Each has its own shape, so colour is
- * never the only difference. The other primitives keep thin marks and a text
+ * never the only difference. Base, block and weight keep thin marks and a text
  * label. Given `picture`, the figures are that image and the same
  * overlay is drawn on top of it.
  *
  * Every annotation is one `<g data-fd-annotation="i" data-fd-type="…">`, in
  * spec order, with its label as `<text data-fd-label="i">`, so a reader can
  * always map a mark back to the spec. (Marks of one kind with the same target
- * share the first one's pill.)
+ * share the first one's pill, and two frames side by side share its bracket.)
  *
  * Never throws: `renderForceDiagram` returns `{ ok: false, errors }` for an
  * unusable base or spec, and the caller shows the cue as text alone.
@@ -51,6 +51,7 @@ import {
   driveOf,
   parseBase,
   resolveRole,
+  roleOwner,
   toPx,
 } from './keypoints.ts';
 import type { DiagramBase, Person, Vec } from './keypoints.ts';
@@ -162,18 +163,11 @@ const dirAttr = (d: Vec): string => `${num(d[0])},${num(d[1])}`;
 const FONT = 'ui-sans-serif, system-ui, sans-serif';
 
 // Rotation arc: a fixed arc LENGTH through the anchor, so a far pivot draws a
-// short, local arc instead of sweeping off the canvas.
-const ROTATION_ARC_PX = 120;
-const ROTATION_MAX_SWEEP = 2.1; // rad, ~120°
-const ROTATION_MIN_RADIUS = 26;
-
-/** Turn a role id into a label fragment, per the your_* / opp_* convention. */
-function humanize(role: string): string {
-  return role
-    .replace(/^opp_/, "opponent's ")
-    .replace(/^(you_|your_)/, 'your ')
-    .replace(/_/g, ' ');
-}
+// short, local arc instead of sweeping off the canvas. The smallest radius
+// still leaves a shaft between two heads.
+const ROTATION_ARC_PX = 150;
+const ROTATION_MAX_SWEEP = 2.6; // rad, ~150°
+const ROTATION_MIN_RADIUS = 56;
 
 interface Label {
   at: Vec;
@@ -390,9 +384,9 @@ function roomAlong(o: Vec, d: Vec): number {
 
 /**
  * Which way a push goes: along the limb's drive line where the base gives one,
- * otherwise straight at the target. A limb that is still far away and pointing
- * the other way aims at the target too, since its line would show the reverse
- * of the cue.
+ * otherwise straight at the target. A limb still far away aims at the target too
+ * if it is free to go there, or if it points the other way, since its line would
+ * show the reverse of the cue.
  */
 function pushDirection(a: Annotation, ctx: Ctx): Vec {
   const origin = at(ctx, anchorOf(a));
@@ -404,9 +398,10 @@ function pushDirection(a: Annotation, ctx: Ctx): Vec {
     drive.through === 'anchor' ? origin : target,
     toPx(drive.from),
   );
-  const reversed =
-    len(aim) > CONTACT_PX && line[0] * aim[0] + line[1] * aim[1] <= 0;
-  return len(line) < 1 || reversed ? unit(aim) : unit(line);
+  const elsewhere =
+    len(aim) > CONTACT_PX &&
+    (drive.free || line[0] * aim[0] + line[1] * aim[1] <= 0);
+  return len(line) < 1 || elsewhere ? unit(aim) : unit(line);
 }
 
 /** What an arrow's shaft and head cover: the head is widest at its neck. */
@@ -447,7 +442,7 @@ function blockArrow(a: Annotation, ctx: Ctx, d: Vec, color: string) {
       'stroke-width': '5',
       'stroke-linejoin': 'round',
     }),
-    labelAt: add(o, scale(d, l + 40)),
+    labelAt: add(o, scale(d, l + PILL_GAP)),
     covers: arrowCovers(o, neck, add(o, scale(d, l)), 20),
   };
 }
@@ -550,37 +545,53 @@ function drawRotation(a: Annotation, ctx: Ctx): Drawn {
   const sweep = turn ? Math.sign(turn) * Math.min(full, Math.abs(turn)) : full;
   const s = turn ? mid : mid - sweep / 2;
   const e = s + sweep;
-  const on = (t: number): Vec => [
-    pivot[0] + r * Math.cos(t),
-    pivot[1] + r * Math.sin(t),
+  const on = (t: number, k = r): Vec => [
+    pivot[0] + k * Math.cos(t),
+    pivot[1] + k * Math.sin(t),
   ];
-  const p0 = on(s);
-  const p1 = on(e);
-  // Direction of increasing angle at t (clockwise on screen, y down).
-  const tangent = (t: number): Vec => [-Math.sin(t), Math.cos(t)];
+  const way = Math.sign(sweep) || 1;
+  // A head bends with the arc: its tip and its neck are both on it.
+  const head = Math.min(ARROW_HEAD / r, Math.abs(sweep) * (turn ? 0.6 : 0.35));
+  const neckS = turn ? s : s + way * head;
+  const neckE = e - way * head;
+  const p0 = on(neckS);
+  const p1 = on(neckE);
+  const shaft = (ink: string, w: number) =>
+    el('path', {
+      d: `M ${num(p0[0])} ${num(p0[1])} A ${num(r)} ${num(r)} 0 0 ${way > 0 ? 1 : 0} ${num(p1[0])} ${num(p1[1])}`,
+      fill: 'none',
+      stroke: ink,
+      'stroke-width': num(w),
+      'stroke-linecap': 'round',
+    });
+  const headAt = (neck: number, tip: number) =>
+    el('polygon', {
+      points: pts([on(neck, r + 22), on(tip), on(neck, r - 22)]),
+      fill: color,
+      stroke: ctx.palette.outline,
+      'stroke-width': '5',
+      'stroke-linejoin': 'round',
+    });
   const apex = on(s + sweep / 2);
-  const outward = unit(sub(apex, pivot));
+  const steps = Math.max(2, Math.ceil((Math.abs(sweep) * r) / 15));
   return {
     marks: [
-      el('path', {
-        d: `M ${num(p0[0])} ${num(p0[1])} A ${num(r)} ${num(r)} 0 0 ${sweep > 0 ? 1 : 0} ${num(p1[0])} ${num(p1[1])}`,
-        fill: 'none',
-        stroke: color,
-        'stroke-width': '4.5',
-        'stroke-linecap': 'round',
-      }),
-      arrowHead(p1, scale(tangent(e), Math.sign(sweep)), 15, color),
-      ...(turn ? [] : [arrowHead(p0, scale(tangent(s), -1), 15, color)]),
-      circle(pivot, 9, { fill: 'none', stroke: color, 'stroke-width': '2.5' }),
-      circle(pivot, 4, { fill: color }),
+      shaft(ctx.palette.outline, 19),
+      shaft(color, 11),
+      headAt(neckE, e),
+      ...(turn ? [] : [headAt(neckS, s)]),
     ],
+    covers: Array.from({ length: steps + 1 }, (_, i): Patch => {
+      const c = on(s + (sweep * i) / steps);
+      return [c[0], c[1], 20];
+    }),
     label: {
-      at: add(apex, scale(outward, 16)),
-      text: a.turnToward
-        ? `turn toward ${humanize(a.turnToward)}`
-        : `rotate around ${humanize(relationRole(a))}`,
+      at: add(apex, scale(unit(sub(apex, pivot)), 45)),
+      text: 'TURN',
       color,
-      away: outward,
+      pill: true,
+      roams: true,
+      shared: `turn ${relationRole(a)}`,
     },
   };
 }
@@ -622,17 +633,32 @@ function drawPressure(a: Annotation, ctx: Ctx): Drawn {
   };
 }
 
-/** A bracket: its flat face meets what it holds off, its prongs point away. */
-function drawFrame(a: Annotation, ctx: Ctx): Drawn {
+const BRACKET_HALF = 36;
+
+/**
+ * A bracket: its flat face meets what it holds off, its prongs point away. With
+ * `beside`, a second limb framing the same thing right next to the first, one
+ * bracket spans them both.
+ */
+function drawFrame(a: Annotation, ctx: Ctx, beside?: Annotation): Drawn {
   const color = ctx.palette.marks.frame;
-  const anchor = markAt(ctx, anchorOf(a));
-  const held = relationOf(a.relation)?.role;
-  const dir: Vec = held
-    ? scale(unit(sub(at(ctx, held), at(ctx, anchorOf(a)))), -1)
+  const both = beside ? [a, beside] : [a];
+  const ends = both.map((f) => markAt(ctx, anchorOf(f)));
+  const anchor = middle(ends);
+  const dir: Vec = relationOf(a.relation)
+    ? scale(unit(middle(both.map((f) => holdDirection(f, ctx)))), -1)
     : [0, -1];
   const n = perp(dir);
-  const barA = add(anchor, scale(n, 36));
-  const barB = sub(anchor, scale(n, 36));
+  const reach =
+    BRACKET_HALF +
+    Math.max(
+      ...ends.map((e) => {
+        const v = sub(e, anchor);
+        return Math.abs(v[0] * n[0] + v[1] * n[1]);
+      }),
+    );
+  const barA = add(anchor, scale(n, reach));
+  const barB = sub(anchor, scale(n, reach));
   const endA = add(barA, scale(dir, 28));
   const endB = add(barB, scale(dir, 28));
   return {
@@ -651,6 +677,29 @@ function drawFrame(a: Annotation, ctx: Ctx): Drawn {
     },
   };
 }
+
+const middle = (ps: Vec[]): Vec =>
+  scale(
+    ps.reduce((s, p) => add(s, p), [0, 0] as Vec),
+    1 / ps.length,
+  );
+
+/**
+ * Which way a frame faces: at what it holds off or, once the limb is on it,
+ * along the limb. The short line between two touching points means nothing.
+ */
+function holdDirection(a: Annotation, ctx: Ctx): Vec {
+  const aim = sub(at(ctx, relationRole(a)), at(ctx, anchorOf(a)));
+  return len(aim) > CONTACT_PX ? unit(aim) : pushDirection(a, ctx);
+}
+
+/** Two frames holding off the same thing whose brackets would overlap. */
+const framesTogether = (a: Annotation, b: Annotation, ctx: Ctx): boolean =>
+  a.type === 'frame' &&
+  b.type === 'frame' &&
+  relationRole(a) === relationRole(b) &&
+  len(sub(markAt(ctx, anchorOf(a)), markAt(ctx, anchorOf(b)))) <
+    2 * BRACKET_HALF;
 
 function drawBase(a: Annotation, ctx: Ctx): Drawn {
   const color = ctx.palette.marks.base;
@@ -701,20 +750,29 @@ function drawCounter(a: Annotation, ctx: Ctx): Drawn {
   };
 }
 
-/** A grip: a solid hand joined to a ring round what it holds. */
+/**
+ * A grip: a ring round what is held, joined to a solid hand when that hand is
+ * there. A hand the picture shows somewhere else is left out: a long line from
+ * it reads as a pull or a path.
+ */
 function drawGrip(a: Annotation, ctx: Ctx): Drawn {
   const color = ctx.palette.marks.grip;
   const [handRole, targetRole] = anchorRoles(a) as [string, string];
   const hand = markAt(ctx, handRole);
   const target = markAt(ctx, targetRole);
+  const there = len(sub(hand, target)) <= CONTACT_PX;
   return {
     marks: [
-      ...boldLine([hand, target], 9, color, ctx),
-      circle(hand, 12, {
-        fill: color,
-        stroke: ctx.palette.outline,
-        'stroke-width': '4',
-      }),
+      ...(there
+        ? [
+            ...boldLine([hand, target], 9, color, ctx),
+            circle(hand, 12, {
+              fill: color,
+              stroke: ctx.palette.outline,
+              'stroke-width': '4',
+            }),
+          ]
+        : []),
       circle(target, 21, { fill: ctx.palette.outline }),
       circle(target, 14, {
         fill: ctx.palette.outline,
@@ -722,7 +780,10 @@ function drawGrip(a: Annotation, ctx: Ctx): Drawn {
         'stroke-width': '7',
       }),
     ],
-    covers: [...along(hand, target, 13), [target[0], target[1], 21]],
+    covers: [
+      ...(there ? along(hand, target, 13) : []),
+      [target[0], target[1], 21],
+    ],
     label: {
       // On the ring, so the nearest clear place is beside it.
       at: target,
@@ -770,12 +831,36 @@ function drawWeight(a: Annotation, ctx: Ctx): Drawn {
 
 /** A path: dots, so it is not read as a push, ending in the arrow's own head. */
 function drawMovement(a: Annotation, ctx: Ctx): Drawn {
-  const color = ctx.palette.marks['movement-path'];
   const origin = markAt(ctx, anchorOf(a));
   const path = sub(markAt(ctx, relationRole(a)), origin);
-  const d = unit(path);
   // Long enough for three dots.
-  const l = Math.max(100, len(path));
+  return dottedArrow(a, ctx, unit(path), Math.max(100, len(path)), {
+    text: 'MOVE',
+    shared: `move ${relationRole(a)}`,
+  });
+}
+
+/** Hips that lift, whether the spec calls it a movement or a push. */
+const isLift = (a: Annotation, ctx: Ctx): boolean =>
+  (a.type === 'movement-path' || a.type === 'force') &&
+  Boolean(ctx.base.rises?.includes(anchorOf(a))) &&
+  roleOwner(ctx.base, relationRole(a)) === 'opp';
+
+const drawLift = (a: Annotation, ctx: Ctx): Drawn =>
+  dottedArrow(a, ctx, [0, -1], 130, {
+    text: 'LIFT',
+    shared: `lift ${anchorOf(a)}`,
+  });
+
+function dottedArrow(
+  a: Annotation,
+  ctx: Ctx,
+  d: Vec,
+  l: number,
+  label: { text: string; shared: string },
+): Drawn {
+  const color = ctx.palette.marks['movement-path'];
+  const origin = markAt(ctx, anchorOf(a));
   const tip = add(origin, scale(d, l));
   const neck = add(origin, scale(d, l - ARROW_HEAD));
   const n = perp(d);
@@ -801,12 +886,11 @@ function drawMovement(a: Annotation, ctx: Ctx): Drawn {
     ],
     covers: arrowCovers(origin, neck, tip, 10),
     label: {
-      at: add(tip, scale(d, 40)),
-      text: 'MOVE',
+      at: add(tip, scale(d, PILL_GAP)),
       color,
       pill: true,
       roams: true,
-      shared: `move ${relationRole(a)}`,
+      ...label,
     },
   };
 }
@@ -827,6 +911,8 @@ const DRAWERS: Record<PrimitiveName, (a: Annotation, ctx: Ctx) => Drawn> = {
 // ── labels ──────────────────────────────────────────────────────────────────
 
 const PILL_H = 38;
+/** How far past an arrow's tip its pill is centred. */
+const PILL_GAP = 40;
 const pillWidth = (l: Label): number => l.text.length * 17 + 26;
 
 const clamp = (v: number, lo: number, hi: number): number =>
@@ -838,7 +924,8 @@ const clamp = (v: number, lo: number, hi: number): number =>
  * A pill stays where its mark put it if it can. Otherwise it moves the least
  * distance, any way, that clears every pill and mark, its own included. Among
  * pushes, pulls and pressure alone only the pills are kept apart, up or down:
- * that is the approved drawing. Roaming pills are placed last. With no clear
+ * that is the approved drawing, unless the edge squeezed the pill onto its own
+ * mark. Roaming pills are placed last. With no clear
  * place, a pill stays put.
  */
 function layoutPills(
@@ -851,7 +938,9 @@ function layoutPills(
     const [minX, maxX] = [w / 2 + 6, CANVAS_W - w / 2 - 6];
     const x0 = clamp(l.at[0], minX, maxX);
     const y0 = clamp(l.at[1], 24, CANVAS_H - 24);
-    const free = l.roams || keepClear.ofRoaming.length > 0;
+    // Pushed back from the edge past the tip, onto its own arrowhead.
+    const squeezed = len(sub([x0, y0], l.at)) > PILL_GAP;
+    const free = l.roams || squeezed || keepClear.ofRoaming.length > 0;
     const clear = ([x, y]: Vec, patches: Patch[]) =>
       x >= minX &&
       x <= maxX &&
@@ -878,7 +967,12 @@ function layoutPills(
           [0, 1],
           [0, -1],
         ];
-    if (clear([x0, y0], l.roams ? keepClear.every : keepClear.ofRoaming))
+    if (
+      clear(
+        [x0, y0],
+        l.roams || squeezed ? keepClear.every : keepClear.ofRoaming,
+      )
+    )
       return { ...l, at: [x0, y0] };
     for (let step = 2; step <= CANVAS_H; step += 2) {
       const spot = ways
@@ -1000,8 +1094,18 @@ function buildTree(
   const said = new Set<string>();
   const every: Patch[] = [];
   const ofRoaming: Patch[] = [];
+  const joined = new Set<Annotation>();
   spec.annotations.forEach((a, i) => {
-    const d = DRAWERS[a.type](a, ctx);
+    if (joined.has(a)) return;
+    const beside = spec.annotations
+      .slice(i + 1)
+      .find((b) => !joined.has(b) && framesTogether(a, b, ctx));
+    if (beside) joined.add(beside);
+    const d = isLift(a, ctx)
+      ? drawLift(a, ctx)
+      : beside
+        ? drawFrame(a, ctx, beside)
+        : DRAWERS[a.type](a, ctx);
     groups.push(
       el(
         'g',

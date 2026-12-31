@@ -198,7 +198,7 @@ describe('renderForceDiagram — every annotation appears in the static output',
         [m[3], m[4]].map(Number),
         ...heads,
       ];
-      expect(heads).toHaveLength(8); // two arrowheads: no invented sense of rotation
+      expect(heads).toHaveLength(6); // two arrowheads: no invented sense of rotation
       for (const [x, y] of points) {
         expect(x).toBeGreaterThanOrEqual(0);
         expect(x).toBeLessThanOrEqual(CANVAS_W);
@@ -267,7 +267,7 @@ describe('renderForceDiagram — every annotation appears in the static output',
       expect(m[3]).toBe(
         turnAngle(px('your_hip'), px('opp_hip'), px(side)) > 0 ? '1' : '0',
       );
-      expect(svg).toContain('turn toward');
+      expect(svg).toContain('>TURN<');
       senses.add(m[3]!);
     }
     // The two sides really are opposite turns.

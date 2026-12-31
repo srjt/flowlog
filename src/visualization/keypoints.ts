@@ -74,6 +74,11 @@ export interface Drive {
   /** `"person.joint"`. */
   from: string;
   through: 'anchor' | 'target';
+  /**
+   * The limb is free to go to what the cue names (a hand), so while it is still
+   * far from it, the push aims there rather than along the limb as posed.
+   */
+  free?: boolean;
 }
 
 export interface DiagramBase {
@@ -98,6 +103,12 @@ export interface DiagramBase {
    * target.
    */
   drives?: Record<string, Drive>;
+  /**
+   * Roles that RISE when they move or push into the opponent: the hips of a
+   * player on their back. Drawn straight up, since the straight line to the
+   * opponent's body would show them sliding along the mat.
+   */
+  rises?: string[];
   /**
    * Role name -> what that contact is on, in words: "gripping their lead
    * ankle". Told to the spec model, which cannot otherwise know which hand
@@ -166,11 +177,13 @@ export function resolveRole(base: DiagramBase, role: string): Vec | null {
 export function driveOf(
   base: DiagramBase,
   role: string,
-): { from: Vec; through: Drive['through'] } | null {
+): { from: Vec; through: Drive['through']; free: boolean } | null {
   if (!base.drives || !hasOwn(base.drives, role)) return null;
   const drive = base.drives[role];
   const from = drive ? jointAt(base, drive.from) : null;
-  return drive && from ? { from, through: drive.through } : null;
+  return drive && from
+    ? { from, through: drive.through, free: drive.free === true }
+    : null;
 }
 
 const OWNER_PREFIX: readonly [RegExp, PersonId][] = [
@@ -423,8 +436,25 @@ export function parseBase(input: unknown): BaseParse {
             errors.push(`${where}.from: joint does not exist`);
           else if (d.through !== 'anchor' && d.through !== 'target')
             errors.push(`${where}.through: not "anchor" or "target"`);
-          else drives[name] = { from: d.from, through: d.through };
+          else if (d.free !== undefined && typeof d.free !== 'boolean')
+            errors.push(`${where}.free: not true or false`);
+          else {
+            drives[name] = { from: d.from, through: d.through };
+            if (d.free) drives[name].free = true;
+          }
         }
+      }
+    }
+
+    let rises: DiagramBase['rises'];
+    if (input.rises !== undefined) {
+      if (!Array.isArray(input.rises)) errors.push('rises: not a list');
+      else {
+        rises = [];
+        for (const name of input.rises as unknown[])
+          if (typeof name !== 'string' || !hasOwn(roles, name))
+            errors.push(`rises: no such role ${JSON.stringify(name)}`);
+          else rises.push(name);
       }
     }
 
@@ -470,6 +500,7 @@ export function parseBase(input: unknown): BaseParse {
     if (typeof input.view === 'string') base.view = input.view;
     if (typeof input.youAre === 'string') base.youAre = input.youAre;
     if (drives) base.drives = drives;
+    if (rises) base.rises = rises;
     if (touches) base.touches = touches;
     if (shownAt) base.shownAt = shownAt;
     return { ok: true, base };

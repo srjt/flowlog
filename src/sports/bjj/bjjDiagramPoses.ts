@@ -74,7 +74,8 @@ const BODY: Record<string, RoleDef> = Object.fromEntries(
 );
 
 /**
- * Feet drive along the leg, arms from the shoulder. A knee has no line of its
+ * Feet drive along the leg, arms from the shoulder; a hand or elbow is free to
+ * go where the cue sends it. A knee has no line of its
  * own, so it aims at its target: two knees squeezing point at each other. Only
  * a knee SHIELD drives from the chest, holding the whole body off.
  */
@@ -94,6 +95,7 @@ function drivesFor(
         : {
             from: `you.${s}_${m[2] === 'foot' ? 'hip' : 'shoulder'}`,
             through: 'anchor',
+            ...(m[2] === 'foot' ? {} : { free: true }),
           };
   }
   return out;
@@ -131,6 +133,8 @@ function view(
     roles,
     touches: pose.touches,
     drives: drivesFor(Object.keys(roles), pose.shield),
+    // You are on your back in every pose, so your hips lift into them.
+    rises: ['your_hip'],
     shownAt: p.shownAt,
   };
   return { id, suits, picture: `${pose.id}--${id}.jpg`, base };
