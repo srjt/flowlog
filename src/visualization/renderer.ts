@@ -20,13 +20,20 @@
  * simply ignores them. Hooks:
  *   drive  — a force mark nudging along `data-fd-dir`
  *   shove  — a countered force pushing along `data-fd-dir` and being stopped
- *   flow   — dashes travelling along a line (force shaft, movement path)
+ *   flow   — dashes travelling along a line (movement path)
  *   pulse  — a pressure core breathing in place
  *   halo   — a pressure halo breathing in place
  *
+ * PUSH, PULL AND PRESSURE carry the cue, so they are drawn to be read over a
+ * photograph-like figure at phone size: a solid block arrow or rings with a
+ * light outline, and a one-word pill. The other primitives keep thin marks and
+ * a text label. Given `picture`, the figures are that image and the same
+ * overlay is drawn on top of it.
+ *
  * Every annotation is one `<g data-fd-annotation="i" data-fd-type="…">`, in
  * spec order, with its label as `<text data-fd-label="i">`, so a reader can
- * always map a mark back to the spec.
+ * always map a mark back to the spec. (Two arrows into the same target share the
+ * first one's pill.)
  *
  * Never throws: `renderForceDiagram` returns `{ ok: false, errors }` for an
  * unusable base or spec, and the caller shows the cue as text alone.
@@ -40,6 +47,7 @@ import type { Annotation, PrimitiveName } from './grammar.ts';
 import {
   CANVAS_H,
   CANVAS_W,
+  driveOf,
   parseBase,
   resolveRole,
   toPx,
@@ -56,8 +64,9 @@ export type Skin = 'stickman' | 'fleshed';
 export type AnimationHook = 'drive' | 'shove' | 'flow' | 'pulse' | 'halo';
 
 export interface DiagramPalette {
-  /** Background, and the light dashes inside a force shaft. */
   surface: string;
+  /** The outline round a bold mark, and the word inside its pill. */
+  outline: string;
   mat: string;
   /** Secondary text: captions, the counter label. */
   muted: string;
@@ -67,18 +76,20 @@ export interface DiagramPalette {
   marks: Record<PrimitiveName, string>;
 }
 
-// The #18 gallery's palette, resolved to concrete values.
+// The #18 gallery's palette, with the push, pull and pressure colours the owner
+// approved on the 3D poses (2026-12-30).
 export const LIGHT_PALETTE: DiagramPalette = {
   surface: '#faf9f7',
+  outline: '#ffffff',
   mat: '#d8d2c6',
   muted: '#6a7078',
   you: '#565b63',
   opp: '#9aa0a8',
   marks: {
-    force: '#dd6427',
-    pull: '#0f8a8a',
+    force: '#e8590c',
+    pull: '#0b8f8f',
     rotation: '#c94f8a',
-    pressure: '#dd6427',
+    pressure: '#c2255c',
     frame: '#7b61c9',
     base: '#2f77d6',
     counter: '#9aa0a6',
@@ -90,6 +101,7 @@ export const LIGHT_PALETTE: DiagramPalette = {
 
 export const DARK_PALETTE: DiagramPalette = {
   surface: '#17181b',
+  outline: '#17181b',
   mat: '#35373c',
   muted: '#9aa0a8',
   you: '#c6ccd4',
@@ -98,7 +110,7 @@ export const DARK_PALETTE: DiagramPalette = {
     force: '#ff8a4c',
     pull: '#3cc4c0',
     rotation: '#ef7bb2',
-    pressure: '#ff8a4c',
+    pressure: '#ff7aa5',
     frame: '#a58bf0',
     base: '#64a2f5',
     counter: '#737980',
@@ -112,6 +124,12 @@ export interface RenderOptions {
   /** Base skin (default `stickman`). Both draw the same keypoints. */
   skin?: Skin;
   palette?: DiagramPalette;
+  /**
+   * An image of the base's figures, drawn over the whole canvas in place of the
+   * skin. It must be the base's own picture (`PosedView.picture`), because the
+   * keypoints are only true on that one.
+   */
+  picture?: string;
   /** Accessible name. The client passes the cue text; defaults to the base label. */
   title?: string;
 }
@@ -142,10 +160,6 @@ const dirAttr = (d: Vec): string => `${num(d[0])},${num(d[1])}`;
 
 const FONT = 'ui-sans-serif, system-ui, sans-serif';
 
-const INTENSITY = { low: 0.62, medium: 0.8, high: 1 } as const;
-const intensityOf = (a: Annotation): number =>
-  INTENSITY[a.intensity ?? 'medium'];
-
 // Rotation arc: a fixed arc LENGTH through the anchor, so a far pivot draws a
 // short, local arc instead of sweeping off the canvas.
 const ROTATION_ARC_PX = 120;
@@ -169,6 +183,10 @@ interface Label {
    * mark instead of across it. Omitted = centred.
    */
   away?: Vec;
+  /** Drawn as a filled pill centred on `at`, rather than as bare text. */
+  pill?: boolean;
+  /** Labels with the same key say the same thing; only the first is drawn. */
+  shared?: string;
 }
 
 type TextAnchor = 'start' | 'middle' | 'end';
@@ -334,52 +352,89 @@ const relationRole = (a: Annotation): string =>
 const isAway = (a: Annotation): boolean =>
   relationOf(a.relation)?.kind === 'away_from';
 
-/** The arrow push and pull share: from the anchor toward the relation's role. */
-function directedArrow(a: Annotation, ctx: Ctx, color: string) {
+// The approved block arrow, in canvas px. `medium` is the approved size.
+const ARROW = { low: 120, medium: 150, high: 180 } as const;
+const ARROW_MIN = 80;
+const ARROW_HEAD = 36;
+const EDGE = 8;
+/** Closer than this, a limb is already on what it pushes. */
+const CONTACT_PX = 90;
+
+/** How far from `o` along `d` stays on the canvas. */
+function roomAlong(o: Vec, d: Vec): number {
+  const axis = (p: number, v: number, max: number) =>
+    v > 0 ? (max - EDGE - p) / v : v < 0 ? (EDGE - p) / v : Infinity;
+  return Math.min(axis(o[0], d[0], CANVAS_W), axis(o[1], d[1], CANVAS_H));
+}
+
+/**
+ * Which way a push goes: along the limb's drive line where the base gives one,
+ * otherwise straight at the target. A limb that is still far away and pointing
+ * the other way aims at the target too, since its line would show the reverse
+ * of the cue.
+ */
+function pushDirection(a: Annotation, ctx: Ctx): Vec {
   const origin = at(ctx, anchorOf(a));
   const target = at(ctx, relationRole(a));
-  const d = unit(sub(target, origin));
-  const k = intensityOf(a);
-  const l = Math.min(95 * k, Math.max(44, len(sub(target, origin)) * 1.6));
-  const tip = add(origin, scale(d, l));
-  const head = 18;
-  const shaftEnd = sub(tip, scale(d, head * 0.6));
+  const aim = sub(target, origin);
+  const drive = driveOf(ctx.base, anchorOf(a));
+  if (!drive) return unit(aim);
+  const line = sub(
+    drive.through === 'anchor' ? origin : target,
+    toPx(drive.from),
+  );
+  const reversed =
+    len(aim) > CONTACT_PX && line[0] * aim[0] + line[1] * aim[1] <= 0;
+  return len(line) < 1 || reversed ? unit(aim) : unit(line);
+}
+
+/** The block arrow push and pull share, with its word at the tip. */
+function blockArrow(a: Annotation, ctx: Ctx, d: Vec, color: string) {
+  const o = at(ctx, anchorOf(a));
+  const l = Math.min(
+    ARROW[a.intensity ?? 'medium'],
+    Math.max(ARROW_MIN, roomAlong(o, d)),
+  );
+  const n = perp(d);
+  const neck = add(o, scale(d, l - ARROW_HEAD));
   return {
-    origin,
     group: { 'data-fd-anim': 'drive', 'data-fd-dir': dirAttr(d) },
-    marks: [
-      line(origin, shaftEnd, {
-        stroke: color,
-        'stroke-width': num(4 + 2.5 * k),
-        'stroke-linecap': 'round',
-      }),
-      arrowHead(tip, d, head, color),
-      line(origin, shaftEnd, {
-        stroke: ctx.palette.surface,
-        'stroke-width': '2.4',
-        'stroke-linecap': 'round',
-        'stroke-dasharray': '3 13',
-        opacity: '0.85',
-        'data-fd-anim': 'flow',
-      }),
-    ],
-    labelAt: {
-      at: add(add(origin, scale(d, l * 0.55)), scale(perp(d), -18)),
-      away: scale(perp(d), -1),
-    },
+    mark: el('polygon', {
+      points: pts([
+        add(o, scale(n, 6.3)),
+        add(neck, scale(n, 9)),
+        add(neck, scale(n, 24)),
+        add(o, scale(d, l)),
+        add(neck, scale(n, -24)),
+        add(neck, scale(n, -9)),
+        add(o, scale(n, -6.3)),
+      ]),
+      fill: color,
+      stroke: ctx.palette.outline,
+      'stroke-width': '5',
+      'stroke-linejoin': 'round',
+    }),
+    labelAt: add(o, scale(d, l + 40)),
   };
 }
 
 function drawForce(a: Annotation, ctx: Ctx): Drawn {
   const color = ctx.palette.marks.force;
-  const { group, marks, labelAt } = directedArrow(a, ctx, color);
+  const { group, mark, labelAt } = blockArrow(
+    a,
+    ctx,
+    pushDirection(a, ctx),
+    color,
+  );
   return {
     group,
-    marks,
+    marks: [mark],
     label: {
-      ...labelAt,
-      text: `push into ${humanize(relationRole(a))}`,
+      at: labelAt,
+      text: 'PUSH',
       color,
+      pill: true,
+      shared: `push ${relationRole(a)}`,
     },
   };
 }
@@ -387,14 +442,26 @@ function drawForce(a: Annotation, ctx: Ctx): Drawn {
 /** A pull: the same arrow, with a ring on what is held, so colour is not the only difference from a push. */
 function drawPull(a: Annotation, ctx: Ctx): Drawn {
   const color = ctx.palette.marks.pull;
-  const { origin, group, marks, labelAt } = directedArrow(a, ctx, color);
+  const origin = at(ctx, anchorOf(a));
+  const d = unit(sub(at(ctx, relationRole(a)), origin));
+  const { group, mark, labelAt } = blockArrow(a, ctx, d, color);
   return {
     group,
     marks: [
-      ...marks,
-      circle(origin, 11, { fill: 'none', stroke: color, 'stroke-width': '4' }),
+      mark,
+      circle(origin, 17, {
+        fill: ctx.palette.outline,
+        stroke: color,
+        'stroke-width': '8',
+      }),
     ],
-    label: { ...labelAt, text: `pull to ${humanize(relationRole(a))}`, color },
+    label: {
+      at: labelAt,
+      text: 'PULL',
+      color,
+      pill: true,
+      shared: `pull ${relationRole(a)}`,
+    },
   };
 }
 
@@ -454,24 +521,39 @@ function drawRotation(a: Annotation, ctx: Ctx): Drawn {
   };
 }
 
+// Relative to the approved size, which is `medium`.
+const RINGS = { low: 0.8, medium: 1, high: 1.2 } as const;
+
+/** Rings round a small solid core: see-through, so the contact stays visible. */
 function drawPressure(a: Annotation, ctx: Ctx): Drawn {
   const color = ctx.palette.marks.pressure;
   const c = at(ctx, anchorOf(a));
-  const k = intensityOf(a);
+  const k = RINGS[a.intensity ?? 'medium'];
+  const ring = (r: number, opacity: string, anim: AnimationHook) =>
+    circle(c, r * k, {
+      fill: color,
+      'fill-opacity': opacity,
+      stroke: color,
+      'stroke-width': '5',
+      'data-fd-anim': anim,
+    });
   return {
     marks: [
-      circle(c, 34 * k, {
+      ring(40, '0.14', 'halo'),
+      ring(25, '0.2', 'pulse'),
+      circle(c, 9 * k, {
         fill: color,
-        opacity: '0.2',
-        'data-fd-anim': 'halo',
-      }),
-      circle(c, 13 * k, {
-        fill: color,
-        opacity: '0.45',
-        'data-fd-anim': 'pulse',
+        stroke: ctx.palette.outline,
+        'stroke-width': '3',
       }),
     ],
-    label: { at: add(c, [0, -46]), text: 'pressure', color },
+    label: {
+      // Above the rings, or below them where there is no room above.
+      at: add(c, [0, c[1] < 72 + PILL_H / 2 + EDGE ? 72 : -72]),
+      text: 'PRESSURE',
+      color,
+      pill: true,
+    },
   };
 }
 
@@ -659,6 +741,65 @@ const DRAWERS: Record<PrimitiveName, (a: Annotation, ctx: Ctx) => Drawn> = {
 
 // ── labels ──────────────────────────────────────────────────────────────────
 
+const PILL_H = 38;
+const pillWidth = (l: Label): number => l.text.length * 17 + 26;
+
+const clamp = (v: number, lo: number, hi: number): number =>
+  Math.max(lo, Math.min(hi, v));
+
+/**
+ * Pills, kept on the canvas and off each other. Each stays where its mark put
+ * it unless an earlier one is already there; then it moves the least distance
+ * up or down that clears every earlier one.
+ */
+function layoutPills(pills: Label[]): Label[] {
+  const placed: Label[] = [];
+  for (const l of pills) {
+    const w = pillWidth(l);
+    const x = clamp(l.at[0], w / 2 + 6, CANVAS_W - w / 2 - 6);
+    const y0 = clamp(l.at[1], 24, CANVAS_H - 24);
+    const clear = (y: number) =>
+      y >= 24 &&
+      y <= CANVAS_H - 24 &&
+      placed.every(
+        (p) =>
+          Math.abs(p.at[1] - y) >= PILL_H + 4 ||
+          Math.abs(p.at[0] - x) >= (pillWidth(p) + w) / 2 + 4,
+      );
+    let y = y0;
+    for (let step = 0; step <= CANVAS_H; step += 2) {
+      const free = [y0 + step, y0 - step].find(clear);
+      if (free !== undefined) {
+        y = free;
+        break;
+      }
+    }
+    placed.push({ ...l, at: [x, y] });
+  }
+  return placed;
+}
+
+function pillEl(l: Label, index: number, ink: string): SvgElement {
+  const w = pillWidth(l);
+  return el('g', { 'data-fd-label': String(index) }, [
+    el('rect', {
+      x: num(l.at[0] - w / 2),
+      y: num(l.at[1] - PILL_H / 2),
+      width: num(w),
+      height: num(PILL_H),
+      rx: num(PILL_H / 2),
+      fill: l.color,
+      stroke: ink,
+      'stroke-width': '3',
+    }),
+    text(l.at[0], l.at[1] + 9, l.text, {
+      'font-size': '25',
+      'font-weight': '700',
+      fill: ink,
+    }),
+  ]);
+}
+
 /** Nudge labels apart vertically so marks clustered on one contact don't stack their text. */
 function layoutLabels(labels: Label[]): Label[] {
   const placed = labels.map((l) => ({ ...l, at: [l.at[0], l.at[1]] as Vec }));
@@ -736,7 +877,8 @@ function buildTree(
   const { you, opp } = base.people;
 
   const groups: SvgElement[] = [];
-  const labels: Label[] = [];
+  const labels: { l: Label; i: number }[] = [];
+  const said = new Set<string>();
   spec.annotations.forEach((a, i) => {
     const d = DRAWERS[a.type](a, ctx);
     groups.push(
@@ -746,10 +888,23 @@ function buildTree(
         d.marks,
       ),
     );
-    labels.push(d.label);
+    const { shared } = d.label;
+    if (shared && said.has(shared)) return;
+    if (shared) said.add(shared);
+    labels.push({ l: d.label, i });
   });
 
-  const labelEls = layoutLabels(labels).map(labelEl);
+  // Text first, pills over it: the pills carry the cue.
+  const bare = labels.filter(({ l }) => !l.pill);
+  const pills = labels.filter(({ l }) => l.pill);
+  const labelEls = [
+    ...layoutLabels(bare.map(({ l }) => l)).map((l, k) =>
+      labelEl(l, bare[k]!.i),
+    ),
+    ...layoutPills(pills.map(({ l }) => l)).map((l, k) =>
+      pillEl(l, pills[k]!.i, palette.outline),
+    ),
+  ];
 
   const caption = (who: Person, word: string): SvgElement[] => {
     const h = who.joints[who.head];
@@ -763,6 +918,25 @@ function buildTree(
       : [];
   };
 
+  const figures: SvgElement[] = opts.picture
+    ? [
+        el('image', {
+          href: opts.picture,
+          width: String(CANVAS_W),
+          height: String(CANVAS_H),
+          'data-fd-picture': '',
+        }),
+      ]
+    : [
+        line([40, CANVAS_H - 48], [CANVAS_W - 40, CANVAS_H - 48], {
+          stroke: palette.mat,
+          'stroke-width': '6',
+          'stroke-linecap': 'round',
+        }),
+        el('g', { 'data-fd-figure': 'opp' }, drawSkin(opp, palette.opp)),
+        el('g', { 'data-fd-figure': 'you' }, drawSkin(you, palette.you)),
+      ];
+
   return el(
     'svg',
     {
@@ -770,7 +944,7 @@ function buildTree(
       viewBox: `0 0 ${CANVAS_W} ${CANVAS_H}`,
       role: 'img',
       'data-fd-base': base.id,
-      'data-fd-skin': skin,
+      'data-fd-skin': opts.picture ? 'picture' : skin,
     },
     [
       el('title', {}, [opts.title ?? `${base.label} force diagram`]),
@@ -779,17 +953,12 @@ function buildTree(
         height: String(CANVAS_H),
         fill: palette.surface,
       }),
-      line([40, CANVAS_H - 48], [CANVAS_W - 40, CANVAS_H - 48], {
-        stroke: palette.mat,
-        'stroke-width': '6',
-        'stroke-linecap': 'round',
-      }),
-      el('g', { 'data-fd-figure': 'opp' }, drawSkin(opp, palette.opp)),
-      el('g', { 'data-fd-figure': 'you' }, drawSkin(you, palette.you)),
+      ...figures,
       el('g', { 'data-fd-overlay': '' }, groups),
       el('g', { 'data-fd-labels': '' }, labelEls),
-      ...caption(opp, 'opponent'),
-      ...caption(you, 'you'),
+      ...(opts.picture
+        ? []
+        : [...caption(opp, 'opponent'), ...caption(you, 'you')]),
     ],
   );
 }

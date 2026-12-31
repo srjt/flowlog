@@ -65,6 +65,17 @@ export type RoleDef =
   | { lerp: { between: [string, string]; t: number } }
   | { point: Vec };
 
+/**
+ * How a limb pushes: from the joint `from`, in a straight line `through` either
+ * the limb's own contact (a foot drives along the leg) or whatever it pushes
+ * into (a knee shield drives from the chest at the target).
+ */
+export interface Drive {
+  /** `"person.joint"`. */
+  from: string;
+  through: 'anchor' | 'target';
+}
+
 export interface DiagramBase {
   /** Base id. A spec's `base` must equal it. */
   id: string;
@@ -80,6 +91,13 @@ export interface DiagramBase {
   people: Record<PersonId, Person>;
   /** Semantic role map: role name -> how to resolve it. */
   roles: Record<string, RoleDef>;
+  /**
+   * Role name -> how that limb pushes. A foot already on the hip is almost ON
+   * the point it pushes, so an arrow aimed at that point goes sideways; the
+   * line of the leg is the real direction. A role without an entry aims at its
+   * target.
+   */
+  drives?: Record<string, Drive>;
 }
 
 const hasOwn = (o: object, k: string): boolean =>
@@ -129,6 +147,17 @@ export function resolveRole(base: DiagramBase, role: string): Vec | null {
     return a && b ? lerp(a, b, def.lerp.t) : null;
   }
   return null;
+}
+
+/** The point a role's push starts driving from, or `null` when it has none. */
+export function driveOf(
+  base: DiagramBase,
+  role: string,
+): { from: Vec; through: Drive['through'] } | null {
+  if (!base.drives || !hasOwn(base.drives, role)) return null;
+  const drive = base.drives[role];
+  const from = drive ? jointAt(base, drive.from) : null;
+  return drive && from ? { from, through: drive.through } : null;
 }
 
 const OWNER_PREFIX: readonly [RegExp, PersonId][] = [
@@ -368,6 +397,24 @@ export function parseBase(input: unknown): BaseParse {
         if (def) roles[name] = def;
       }
 
+    let drives: DiagramBase['drives'];
+    if (input.drives !== undefined) {
+      if (!isRecord(input.drives)) errors.push('drives: not an object');
+      else {
+        drives = {};
+        for (const [name, raw] of Object.entries(input.drives)) {
+          const where = `drives.${name}`;
+          const d = isRecord(raw) ? raw : {};
+          if (!hasOwn(roles, name)) errors.push(`${where}: no such role`);
+          else if (!jointRefOk(people, d.from))
+            errors.push(`${where}.from: joint does not exist`);
+          else if (d.through !== 'anchor' && d.through !== 'target')
+            errors.push(`${where}.through: not "anchor" or "target"`);
+          else drives[name] = { from: d.from, through: d.through };
+        }
+      }
+    }
+
     if (errors.length > 0 || !people.you || !people.opp)
       return { ok: false, errors };
     const base: DiagramBase = {
@@ -378,6 +425,7 @@ export function parseBase(input: unknown): BaseParse {
     };
     if (typeof input.view === 'string') base.view = input.view;
     if (typeof input.youAre === 'string') base.youAre = input.youAre;
+    if (drives) base.drives = drives;
     return { ok: true, base };
   } catch {
     // Exotic input (a throwing getter, a proxy). Not a usable base.
