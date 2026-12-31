@@ -203,9 +203,10 @@ describe('GeminiProvider', () => {
         }),
       ),
     );
-    const out = await new GeminiProvider('key', 'gemini-2.5-flash').extract(
-      extractionInput,
-    );
+    const out = await new GeminiProvider(
+      'key',
+      'gemini-3.5-flash-lite',
+    ).extract(extractionInput);
     expect(out.positionsVisited).toContain('Turtle');
     expect(out.rawTranscript).toBe(extractionInput.transcript);
   });

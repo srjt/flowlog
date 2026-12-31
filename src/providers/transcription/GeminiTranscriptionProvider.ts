@@ -3,6 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 
 import { env } from '@/config/env';
+import { answeredModel } from '@/config/geminiModels';
 import type {
   ITranscriptionProvider,
   TranscriptionResult,
@@ -106,6 +107,10 @@ export class GeminiTranscriptionProvider implements ITranscriptionProvider {
     }
 
     const data = (await response.json()) as GeminiResponse;
+    const answered = answeredModel(data, this.model);
+    if (answered !== this.model) {
+      logger.warn(`Gemini asked for ${this.model}, answered: ${answered}`);
+    }
     const transcript = (
       data.candidates?.[0]?.content?.parts?.[0]?.text ?? ''
     ).trim();
@@ -143,6 +148,7 @@ export class GeminiTranscriptionProvider implements ITranscriptionProvider {
 }
 
 interface GeminiResponse {
+  modelVersion?: string;
   candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
 }
 

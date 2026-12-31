@@ -236,7 +236,10 @@ verdicts. Everything on it is computed in the page from the session list
   Session (`cueWriter`). A Cue from the coaching model's transient-failure
   fallback shows under that model's name, the quality gate's fixed fallback
   shows as such, and Sessions from before the prompt log show as not logged.
-  This is #137's "which model actually answered".
+  This is #137's "which model actually answered": the name comes from the
+  response (`modelVersion`), not from the request. Rows written before that
+  change hold the requested name, so a `gemini-2.5-flash` row from 2026-12-01
+  on was really answered by `gemini-3.5-flash-lite`.
 - **Cue length.** Median and longest, and how many are within 3 words of the
   25-word cap (#137 asks whether the cap is now the binding constraint).
 

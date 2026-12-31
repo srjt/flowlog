@@ -107,7 +107,8 @@ never change it, and nothing it does can fail the Session.
   `src/sports/{sport}/`) has a base for the Session's canonical position
   (`targetPositionId`). Bases are keyed by the sided id (`de-la-riva-bottom`).
 - The call: `IAIProvider.generateDiagramSpec` / `generateDiagramSpec` in
-  `supabase/functions/_shared/ai.ts`, on the extraction model (`GEMINI_MODEL`),
+  `supabase/functions/_shared/ai.ts`, on the extraction model (`GEMINI_MODEL`,
+  default in `src/config/geminiModels.ts`),
   JSON mode, temperature 0, aborted after `SPEC_STAGE_TIMEOUT_MS` (6 s). The
   structured-output schema is built but NOT sent natively (Gemini's
   `responseSchema` rejects the `additionalProperties` it relies on), so the

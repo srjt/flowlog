@@ -14,11 +14,15 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import {
+  answeredModel,
+  DEFAULT_GEMINI_MODEL,
+} from '../src/config/geminiModels.ts';
 import { BJJ_EXTRACTION_PROMPT } from '../src/sports/bjj/bjjPrompts.ts';
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
-// Mirrors supabase/functions/_shared/ai.ts: envOr('GEMINI_MODEL', 'gemini-2.5-flash')
-const SERVER_DEFAULT = 'gemini-2.5-flash';
+// What supabase/functions/_shared/ai.ts uses when GEMINI_MODEL is not set.
+const SERVER_DEFAULT = DEFAULT_GEMINI_MODEL;
 
 function loadDotEnv() {
   const p = join(process.cwd(), '.env');
@@ -108,12 +112,18 @@ async function main() {
     process.exit(1);
   }
   const j = (await res.json()) as {
+    modelVersion?: string;
     candidates?: {
       content?: { parts?: { text?: string }[] };
       finishReason?: string;
     }[];
   };
   const c = j.candidates?.[0];
+  // Google can answer a retired name with another model, and still list it.
+  const answered = answeredModel(j, model);
+  console.error(
+    `   answered by : ${answered}${answered === model ? '' : `  !! NOT ${model}`}`,
+  );
   const text = (c?.content?.parts ?? []).map((p) => p.text ?? '').join('');
   console.error(`   finishReason: ${c?.finishReason ?? '(none)'}`);
   console.error(`   text length : ${text.length}`);

@@ -50,8 +50,8 @@ import {
  * in the app); the miner mirrors that rather than assuming one.
  *
  * Mining is a one-off, quality-critical extraction over a whole volume, so the
- * stronger model is the right default — `.env.example` already documents
- * `gemini-2.5-pro` as the step up from the app's `gemini-2.5-flash` default.
+ * stronger model is the right default than the app's extraction model
+ * (`src/config/geminiModels.ts`).
  */
 const DEFAULT_MODEL = {
   // gemini-2.5-pro is retired for new keys; the API's own 404 names this as

@@ -25,6 +25,10 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 
 import {
+  answeredModel,
+  DEFAULT_GEMINI_MODEL,
+} from '../../src/config/geminiModels.ts';
+import {
   candidatePositions,
   groundingSection,
   rankRecords,
@@ -77,7 +81,7 @@ async function coach(
   prompt: string,
   key: string,
   model: string,
-): Promise<string> {
+): Promise<{ cue: string; model: string }> {
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
     {
@@ -94,17 +98,20 @@ async function coach(
       }),
     },
   );
-  if (!res.ok) return `(HTTP ${res.status})`;
+  if (!res.ok) return { cue: `(HTTP ${res.status})`, model };
   const j = (await res.json()) as {
+    modelVersion?: string;
     candidates?: { content?: { parts?: { text?: string }[] } }[];
   };
   const text = (j.candidates?.[0]?.content?.parts ?? [])
     .map((part) => part.text ?? '')
     .join('');
+  const answered = answeredModel(j, model);
   try {
-    return (JSON.parse(text) as { cue?: string }).cue ?? '(no cue field)';
+    const { cue } = JSON.parse(text) as { cue?: string };
+    return { cue: cue ?? '(no cue field)', model: answered };
   } catch {
-    return '(unparseable response)';
+    return { cue: '(unparseable response)', model: answered };
   }
 }
 
@@ -112,7 +119,7 @@ async function main() {
   loadDotEnv();
   const key = process.env.GEMINI_API_KEY;
   if (!key) die('GEMINI_API_KEY not set (shell or .env)');
-  const model = arg('--model') ?? 'gemini-2.5-flash';
+  const model = arg('--model') ?? DEFAULT_GEMINI_MODEL;
   const limit = Number(arg('--limit') ?? '0');
 
   const baselinePath = join(homedir(), 'flowlog-baseline', 'baseline.json');
@@ -201,7 +208,7 @@ async function main() {
       .replaceAll('{{MAX_WORDS}}', '25')
       .replace('{{GROUNDING}}', groundingSection(top));
 
-    const newCue = await coach(prompt, key, model);
+    const { cue: newCue, model: answeredBy } = await coach(prompt, key, model);
     out.push({
       sessionId: s.id,
       positions: ids,
@@ -210,6 +217,7 @@ async function main() {
       keyMistake: extraction.keyMistake,
       oldCue: s.coaching_cue,
       newCue,
+      model: answeredBy,
     });
     process.stderr.write(`\r  ${i + 1}/${subset.length}`);
   }
