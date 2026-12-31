@@ -201,6 +201,29 @@ predicts).
 - B2B coach dashboard
 - Android-specific testing
 
+## Agent team
+
+The main session is the chief of staff: it plans, delegates, checks the results
+and reports to the owner. The owner makes the final calls.
+
+| Who | For |
+| --- | --- |
+| `feature-builder` | One approved issue, built with tests in its own worktree |
+| `code-reviewer` | Independent review and checks. Read-only |
+| `market-researcher` | Competitors, pricing, audience, with sources |
+| `go-to-market` | Marketing, interview and outreach drafts |
+
+Skills: `ship-feature` (issue to draft PR), `release-check`, `weekly-review`.
+
+- **Owner approval, every time:** pushing, merging, publishing, spending,
+  messages to people, production changes, pricing, legal terms.
+- `.claude/hooks/guard.py` enforces the command-line part: agents are blocked,
+  the main session asks. After editing it, run
+  `python3 .claude/hooks/test_guard.py`. Don't work around it.
+- One builder at a time. Research can run in parallel.
+- Strategy, contacts and research go in `~/srjt-workspace/flowlog-business/`,
+  never in this public repo.
+
 ## Agent skills
 
 ### Issue tracker
