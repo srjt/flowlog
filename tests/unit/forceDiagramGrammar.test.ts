@@ -33,7 +33,7 @@ describe('the grammar', () => {
     expect(GRAMMAR_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it('is the closed set of nine primitives', () => {
+  it('is the closed set of ten primitives', () => {
     expect([...PRIMITIVE_NAMES].sort()).toEqual(
       [
         'base',
@@ -43,6 +43,7 @@ describe('the grammar', () => {
         'grip',
         'movement-path',
         'pressure',
+        'pull',
         'rotation',
         'weight-distribution',
       ].sort(),
@@ -192,7 +193,13 @@ describe('validateSpec — rejects (the floor)', () => {
   });
 
   it('a missing relation on a primitive that requires one', () => {
-    for (const type of ['force', 'counter', 'rotation', 'movement-path'])
+    for (const type of [
+      'force',
+      'pull',
+      'counter',
+      'rotation',
+      'movement-path',
+    ])
       expect(errorsOf(spec({ type, anchor: 'hook_heel' }))).toContain(
         'relation is required',
       );
@@ -417,5 +424,98 @@ describe('validateSpec — the soft cap', () => {
   it(`does not warn at exactly ${MAX_ANNOTATIONS}`, () => {
     const v = validateSpec(spec(...six.slice(0, MAX_ANNOTATIONS)), dlr);
     expect(v.ok && v.warnings).toEqual([]);
+  });
+});
+
+describe('validateSpec — a direction cannot be reversed', () => {
+  const directed = (type: string, relation: object, anchor = 'second_foot') =>
+    spec({ type, anchor, relation });
+
+  it('a push has one direction, into something: away_from is gone', () => {
+    // Grammar 0.1.0 answered "pushes their far hip away" with this in all 6
+    // measured runs, which drew the push backwards.
+    expect(errorsOf(directed('force', { away_from: 'opp_hip' }))).toContain(
+      'relation "away_from" not allowed (allowed: toward)',
+    );
+  });
+
+  it('a push never ends on your own body', () => {
+    expect(errorsOf(directed('force', { toward: 'your_hip' }))).toContain(
+      'reverses the direction',
+    );
+  });
+
+  it("a pull ends on your body, never on the opponent's", () => {
+    expect(
+      validateSpec(
+        directed('pull', { toward: 'your_hip' }, 'opp_lead_knee'),
+        dlr,
+      ).ok,
+    ).toBe(true);
+    expect(
+      errorsOf(directed('pull', { toward: 'opp_hip' }, 'posting_hand')),
+    ).toContain('reverses the direction');
+  });
+
+  it("the opponent's force is named by your body, either way", () => {
+    const at = 'heel_on_hamstring';
+    for (const kind of ['toward', 'away_from']) {
+      expect(
+        validateSpec(directed('counter', { [kind]: 'your_hip' }, at), dlr).ok,
+      ).toBe(true);
+      expect(
+        errorsOf(directed('counter', { [kind]: 'opp_hip' }, at)),
+      ).toContain('reverses the direction');
+    }
+  });
+
+  it('a shared contact point belongs to nobody, so either may end on it', () => {
+    for (const type of ['force', 'pull'])
+      expect(
+        validateSpec(
+          directed(type, { toward: 'heel_on_hamstring' }, 'posting_hand'),
+          dlr,
+        ).ok,
+      ).toBe(true);
+  });
+});
+
+describe('validateSpec — turn direction', () => {
+  const turn = (turnToward: unknown, extra: object = {}) =>
+    spec({
+      type: 'rotation',
+      anchor: 'opp_hip',
+      relation: { around: 'your_hip' },
+      turnToward,
+      ...extra,
+    });
+
+  it('keeps a clear direction', () => {
+    const v = validateSpec(turn('posting_hand'), dlr);
+    expect(v.ok && v.spec.annotations[0]?.turnToward).toBe('posting_hand');
+    expect(v.ok && v.warnings).toEqual([]);
+  });
+
+  it('drops a direction with no clear side, and says so, keeping the turn', () => {
+    // The pivot, the anchor itself, and another point on the turning body.
+    for (const role of ['your_hip', 'opp_hip', 'opp_lead_knee']) {
+      const v = validateSpec(turn(role), dlr);
+      if (!v.ok) throw new Error(v.errors.join('; '));
+      expect(v.spec.annotations[0]).not.toHaveProperty('turnToward');
+      expect(v.warnings.join()).toContain('no clear turn direction');
+    }
+  });
+
+  it('rejects an unknown role, and a turn on anything but a rotation', () => {
+    expect(errorsOf(turn('opp_lapel'))).toContain('unknown role "opp_lapel"');
+    expect(
+      errorsOf(
+        spec({
+          type: 'base',
+          anchor: 'posting_hand',
+          turnToward: 'your_hip',
+        }),
+      ),
+    ).toContain('takes no turnToward');
   });
 });

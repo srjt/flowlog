@@ -5,7 +5,7 @@ import {
   PRIMITIVE_NAMES,
   SPEC_VERSION,
 } from '@/visualization/grammar';
-import { roleNames } from '@/visualization/keypoints';
+import { roleNames, roleOwner } from '@/visualization/keypoints';
 import {
   SPEC_PROMPT_VERSION,
   buildSpecPrompt,
@@ -19,6 +19,8 @@ const dlr = seedBase('de-la-riva');
 const CUE =
   'From de la riva, keep your sweeping leg\'s heel digging into the opponent\'s hamstring to prevent their "forward" push.';
 const golden = referenceSpec('de-la-riva', 'heel-hamstring');
+/** What the model answers: the spec plus who the cue is for. */
+const answer = { cueFor: 'you', ...golden };
 
 describe('buildSpecPrompt', () => {
   const prompt = buildSpecPrompt(dlr, CUE);
@@ -43,6 +45,14 @@ describe('buildSpecPrompt', () => {
     expect(prompt).toContain('Never use angles or coordinates');
     expect(prompt).toContain('empty "annotations" array');
     expect(prompt).not.toMatch(/closest/i); // the prototype's "pick the closest role"
+  });
+
+  it('asks who the cue is for, and says who "you" is when the base does', () => {
+    expect(prompt).toContain('"cueFor": "you" | "opponent" | "unclear"');
+    expect(prompt).not.toContain('"you" is ');
+    expect(
+      buildSpecPrompt({ ...dlr, youAre: 'the player on the bottom' }, CUE),
+    ).toContain('"you" is the player on the bottom.');
   });
 
   it('is sport-neutral unless the caller supplies the persona', () => {
@@ -88,8 +98,26 @@ describe('buildSpecSchema — role enum × grammar enum for one base', () => {
   it("constrains every role slot to the base's roles", () => {
     const slots = variants.flatMap(roleSlots);
     expect(slots.length).toBeGreaterThan(PRIMITIVE_NAMES.length);
-    for (const s of slots)
-      expect(s).toEqual({ type: 'string', enum: roleNames(dlr) });
+    for (const s of slots) {
+      expect(s.type).toBe('string');
+      expect(s.enum!.length).toBeGreaterThan(0);
+      for (const role of s.enum!) expect(roleNames(dlr)).toContain(role);
+    }
+  });
+
+  it("offers a push, a pull and a counter no target on the wrong player's body", () => {
+    const owners = (type: string) =>
+      variant(type).properties!.relation!.anyOf!.flatMap((o) =>
+        Object.values(o.properties!).flatMap((p) =>
+          p.enum!.map((role) => roleOwner(dlr, String(role))),
+        ),
+      );
+    expect(owners('force')).not.toContain('you');
+    expect(owners('force')).toContain('opp');
+    for (const type of ['pull', 'counter']) {
+      expect(owners(type)).not.toContain('opp');
+      expect(owners(type)).toContain('you');
+    }
   });
 
   it('encodes arity: grip takes exactly two roles, everything else one', () => {
@@ -105,7 +133,12 @@ describe('buildSpecSchema — role enum × grammar enum for one base', () => {
     const kinds = (type: string) =>
       variant(type).properties!.relation?.anyOf?.map((o) => o.required![0]);
     expect(kinds('rotation')).toEqual(['around']);
-    expect(kinds('force')).toEqual(['toward', 'away_from']);
+    expect(kinds('force')).toEqual(['toward']);
+    expect(kinds('pull')).toEqual(['toward']);
+    expect(kinds('counter')).toEqual(['toward', 'away_from']);
+    expect(variant('rotation').properties!.turnToward).toBeDefined();
+    expect(variant('rotation').required).not.toContain('turnToward');
+    expect(variant('force').properties!.turnToward).toBeUndefined();
     expect(kinds('frame')).toEqual(['away_from']);
     expect(variant('pressure').properties!.relation).toBeUndefined();
     expect(variant('force').required).toContain('relation');
@@ -119,29 +152,32 @@ describe('buildSpecSchema — role enum × grammar enum for one base', () => {
 
 describe('parseSpecResponse — a valid constrained response passes', () => {
   it('as raw text', () => {
-    const r = parseSpecResponse(JSON.stringify(golden), dlr);
+    const r = parseSpecResponse(JSON.stringify(answer), dlr);
     expect(r.status).toBe('spec');
     expect(r.status === 'spec' && r.spec).toEqual(golden);
   });
 
   it('wrapped in a code fence and prose', () => {
-    const text = `Here is the spec:\n\`\`\`json\n${JSON.stringify(golden, null, 2)}\n\`\`\`\nDone.`;
+    const text = `Here is the spec:\n\`\`\`json\n${JSON.stringify(answer, null, 2)}\n\`\`\`\nDone.`;
     expect(parseSpecResponse(text, dlr).status).toBe('spec');
   });
 
   it('as an already-parsed object (a tool-use input)', () => {
-    expect(parseSpecResponse(golden, dlr).status).toBe('spec');
+    expect(parseSpecResponse(answer, dlr).status).toBe('spec');
   });
 
   it('with the envelope fields omitted, filled from the request', () => {
-    const r = parseSpecResponse({ annotations: golden.annotations }, dlr);
+    const r = parseSpecResponse(
+      { cueFor: 'you', annotations: golden.annotations },
+      dlr,
+    );
     expect(r.status === 'spec' && r.spec.base).toBe('de-la-riva');
     expect(r.status === 'spec' && r.spec.specVersion).toBe(SPEC_VERSION);
   });
 
   it('truncated to the soft cap, with a warning', () => {
     const long = {
-      ...golden,
+      ...answer,
       annotations: [
         ...golden.annotations,
         { type: 'base', anchor: 'posting_hand' },
@@ -163,7 +199,7 @@ describe('parseSpecResponse — everything else degrades to no-spec, never a thr
     ['a blank string', '   \n', 'empty'],
     [
       'a spec with no annotations (the model declined)',
-      { ...golden, annotations: [] },
+      { ...answer, annotations: [] },
       'empty',
     ],
     [
@@ -172,29 +208,41 @@ describe('parseSpecResponse — everything else degrades to no-spec, never a thr
       'empty',
     ],
     ['prose with no JSON', 'I cannot annotate this cue.', 'malformed'],
-    ['truncated JSON', JSON.stringify(golden).slice(0, 60), 'malformed'],
+    ['truncated JSON', JSON.stringify(answer).slice(0, 60), 'malformed'],
     [
       'a dropped comma',
       '{"specVersion": 1 "base": "de-la-riva", "annotations": []}',
       'malformed',
     ],
-    ['a JSON array', [golden], 'malformed'],
+    ['a JSON array', [answer], 'malformed'],
     ['a number', 42, 'malformed'],
     ['a boolean', true, 'malformed'],
     [
       'an unknown role',
-      { ...golden, annotations: [{ type: 'base', anchor: 'opp_lapel' }] },
+      { ...answer, annotations: [{ type: 'base', anchor: 'opp_lapel' }] },
       'invalid',
     ],
     [
       'an unknown primitive',
-      { ...golden, annotations: [{ type: 'squeeze', anchor: 'hook_heel' }] },
+      { ...answer, annotations: [{ type: 'squeeze', anchor: 'hook_heel' }] },
       'invalid',
     ],
-    ['a different base', { ...golden, base: 'closed-guard' }, 'invalid'],
+    [
+      'a cue for the opponent',
+      { ...answer, cueFor: 'opponent' },
+      'wrong_player',
+    ],
+    [
+      'a cue for nobody in particular',
+      { ...answer, cueFor: 'unclear' },
+      'wrong_player',
+    ],
+    ['no answer to who the cue is for', golden, 'invalid'],
+    ['an unknown answer to it', { ...answer, cueFor: 'both' }, 'invalid'],
+    ['a different base', { ...answer, base: 'closed-guard' }, 'invalid'],
     [
       'annotations that are not a list',
-      { ...golden, annotations: 'force' },
+      { ...answer, annotations: 'force' },
       'invalid',
     ],
   ];
@@ -218,9 +266,15 @@ describe('parseSpecResponse — everything else degrades to no-spec, never a thr
   });
 
   it('does not mutate the response it was given', () => {
-    const response = { annotations: [...golden.annotations] };
+    const response = {
+      cueFor: 'opponent',
+      annotations: [...golden.annotations],
+    };
     parseSpecResponse(response, dlr);
-    expect(response).toEqual({ annotations: golden.annotations });
+    expect(response).toEqual({
+      cueFor: 'opponent',
+      annotations: golden.annotations,
+    });
   });
 });
 

@@ -113,6 +113,8 @@ never change it, and nothing it does can fail the Session.
   `responseSchema` rejects the `additionalProperties` it relies on), so the
   constraints travel in the prompt and `parseSpecResponse` + `validateSpec`
   are the floor in code. Providers never throw; a failure is `null`.
+- The answer also says who the Cue is for (`cueFor`). Unless that is the
+  practitioner, nothing is drawn and the outcome is `empty`.
 - Output: `diagramOutcome` (`spec`, `no_base`, `not_attempted`, `empty`,
   `invalid`, `unavailable`), the validated spec when there is one, and the
   `GRAMMAR_VERSION` / base library version / `SPEC_PROMPT_VERSION` that

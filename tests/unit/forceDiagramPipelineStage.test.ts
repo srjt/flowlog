@@ -39,11 +39,14 @@ const LIBRARY: DiagramLibrary = {
 const CUE =
   "Drive your hooking heel into their hamstring so they can't step forward.";
 const GOLDEN = referenceSpec('de-la-riva', 'heel-hamstring').annotations;
-const ANSWER = {
+const STORED = {
   specVersion: SPEC_VERSION,
   base: POSITION,
   annotations: GOLDEN,
 };
+
+/** The model's answer: the spec plus who the cue is for, which is not stored. */
+const ANSWER = { cueFor: 'you', ...STORED };
 
 /** A call that records what it was asked and answers `answer`. */
 function spy(answer: unknown | (() => Promise<unknown>)) {
@@ -82,7 +85,7 @@ describe('a spec is stored with its provenance', () => {
     const { record } = await result;
     expect(record).toEqual({
       diagramOutcome: 'spec',
-      diagramSpec: ANSWER,
+      diagramSpec: STORED,
       ...PROMPTED,
     });
     expect(calls).toHaveLength(1);
@@ -102,7 +105,7 @@ describe('a spec is stored with its provenance', () => {
     const fenced = '```json\n' + JSON.stringify(ANSWER) + '\n```';
     const { record } = await run({}, fenced).result;
     expect(record.diagramOutcome).toBe('spec');
-    expect(record.diagramSpec).toEqual(ANSWER);
+    expect(record.diagramSpec).toEqual(STORED);
   });
 
   it('stores the cleaned spec, not the raw answer', async () => {
@@ -112,8 +115,24 @@ describe('a spec is stored with its provenance', () => {
       annotations: [{ ...(GOLDEN[0] as object), extra: 1 }],
     };
     const { record } = await run({}, noisy).result;
-    expect(record.diagramSpec).toEqual({ ...ANSWER, annotations: [GOLDEN[0]] });
+    expect(record.diagramSpec).toEqual({ ...STORED, annotations: [GOLDEN[0]] });
   });
+});
+
+describe('a cue for the other player is not drawn', () => {
+  it.each(['opponent', 'unclear'])(
+    'cueFor %s: declined as empty, even with drawable annotations',
+    async (cueFor) => {
+      const { record, detail } = await run({}, { ...ANSWER, cueFor }).result;
+      expect(record).toEqual({
+        diagramOutcome: 'empty',
+        diagramSpec: null,
+        ...PROMPTED,
+      });
+      // The log still tells the two kinds of "empty" apart.
+      expect(detail[0]).toBe('wrong_player');
+    },
+  );
 });
 
 // The property that makes phase b inert: no Cue or no base, no call.

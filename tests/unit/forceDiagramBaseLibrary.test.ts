@@ -45,6 +45,14 @@ describe('every registered base', () => {
     }
   });
 
+  it('says who "you" is, which the wrong-player check depends on', () => {
+    for (const [key, base] of ENTRIES)
+      expect({ key, youAre: base.youAre?.trim() }).toEqual({
+        key,
+        youAre: expect.stringMatching(/\S/),
+      });
+  });
+
   it('would reject an unsided key', () => {
     // The check above, shown to bite on the mistake it exists for.
     expect(positionById('de-la-riva')).toBeNull();

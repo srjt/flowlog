@@ -35,7 +35,7 @@
   "closed-guard": {
     "break-posture": [
       { "type": "grip", "anchor": ["your_hand", "opp_lapel"] },
-      { "type": "force", "anchor": "opp_shoulders", "relation": { "toward": "your_hip" }, "intensity": "high" }
+      { "type": "pull", "anchor": "opp_shoulders", "relation": { "toward": "your_hip" }, "intensity": "high" }
     ],
     "pants-grip-frame": [
       { "type": "grip", "anchor": ["your_hand", "opp_pants_hem"] },

@@ -25,7 +25,7 @@ import {
   SPEC_VERSION,
   describeGrammar,
 } from './grammar.ts';
-import { roleNames } from './keypoints.ts';
+import { roleNames, roleOwner } from './keypoints.ts';
 import type { DiagramBase } from './keypoints.ts';
 import { validateSpec } from './validateSpec.ts';
 import type { ValidatedSpec } from './validateSpec.ts';
@@ -34,9 +34,18 @@ import type { ValidatedSpec } from './validateSpec.ts';
  * Version of the prompt + schema below. Stored alongside each spec so a change
  * in output quality is attributable. `0.1.0` was the #18 harness prompt; 0.2.0
  * drops its "pick the closest role" instruction in favour of an explicit empty
- * answer, adds the per-primitive schema, and takes the persona as input.
+ * answer, adds the per-primitive schema, and takes the persona as input. 0.3.0
+ * makes the model say who the cue is for before it annotates, tells it which
+ * player `you` is, and forbids standing in one body part for another.
  */
-export const SPEC_PROMPT_VERSION = '0.2.0';
+export const SPEC_PROMPT_VERSION = '0.3.0';
+
+/**
+ * The wrong-player check: who would carry the cue out. Asked for in every
+ * answer, and only `you` is drawn. The base's `you` is always the
+ * practitioner, so a cue for the other player has no true picture on it.
+ */
+export const CUE_FOR = ['you', 'opponent', 'unclear'] as const;
 
 /** The JSON Schema subset the constraint uses. */
 export interface JsonSchema {
@@ -68,6 +77,12 @@ export function buildSpecSchema(base: DiagramBase): JsonSchema {
     type: 'string',
     enum: roleNames(base),
   });
+  const targetEnum = (barred: string | undefined): JsonSchema => ({
+    type: 'string',
+    enum: roleNames(base).filter(
+      (r) => !barred || roleOwner(base, r) !== barred,
+    ),
+  });
   const variants = PRIMITIVE_NAMES.map((name): JsonSchema => {
     const p = PRIMITIVES[name];
     const properties: Record<string, JsonSchema> = {
@@ -83,13 +98,14 @@ export function buildSpecSchema(base: DiagramBase): JsonSchema {
       properties.relation = {
         anyOf: p.relation.kinds.map((kind) => ({
           type: 'object',
-          properties: { [kind]: roleEnum() },
+          properties: { [kind]: targetEnum(p.relation.notOwnedBy) },
           required: [kind],
           additionalProperties: false,
         })),
       };
       if (p.relation.requirement === 'required') required.push('relation');
     }
+    if (p.turns) properties.turnToward = roleEnum();
     return {
       type: 'object',
       description: p.describe,
@@ -101,6 +117,7 @@ export function buildSpecSchema(base: DiagramBase): JsonSchema {
   return {
     type: 'object',
     properties: {
+      cueFor: { type: 'string', enum: [...CUE_FOR] },
       specVersion: { type: 'integer', enum: [SPEC_VERSION] },
       base: { type: 'string', enum: [base.id] },
       annotations: {
@@ -109,7 +126,7 @@ export function buildSpecSchema(base: DiagramBase): JsonSchema {
         items: { anyOf: variants },
       },
     },
-    required: ['specVersion', 'base', 'annotations'],
+    required: ['cueFor', 'specVersion', 'base', 'annotations'],
     additionalProperties: false,
   };
 }
@@ -134,9 +151,9 @@ export function buildSpecPrompt(
     .join('\n');
   return `You are ${expert} annotating a mechanical force diagram.
 
-You are given ONE coaching cue and a fixed base position, already drawn as two figures: "you" (the person the cue is for) and "opponent". Output a small structured spec of the mechanical annotations a renderer will draw over the figures. Do not describe the position itself; annotate only the mechanic the cue is about.
+You are given ONE coaching cue and a fixed base position, already drawn as two figures: "you" (the person the cue is for) and "opponent". First decide who the cue is for, then output a small structured spec of the mechanical annotations a renderer will draw over the figures. Do not describe the position itself; annotate only the mechanic the cue is about.
 
-BASE POSITION: ${JSON.stringify(base.label)} (id: ${JSON.stringify(base.id)})
+BASE POSITION: ${JSON.stringify(base.label)} (id: ${JSON.stringify(base.id)})${base.youAre ? `\n"you" is ${base.youAre}. "opponent" is the other player.` : ''}
 
 AVAILABLE ROLES (the only named points you may reference; "your_" roles are on your body, "opp_" roles on the opponent's, the rest are named limbs or contact points):
 ${roles}
@@ -144,17 +161,24 @@ ${roles}
 ANNOTATION GRAMMAR (the only primitive types allowed):
 ${describeGrammar()}
 
+WHO THE CUE IS FOR ("cueFor"):
+- "you": the player drawn as "you" can carry it out from this position, on their side of it.
+- "opponent": it is an instruction for the other player, e.g. it tells someone to escape, open or pass what "you" are holding, or to hold what "you" are escaping.
+- "unclear": you cannot tell.
+Unless it is "you", return an empty "annotations" array. Never re-aim the other player's instruction at "you".
+
 RULES:
 - Direction is always role-relative: a relation is exactly one of {"toward": <role>}, {"away_from": <role>} or {"around": <role>}. Never use angles or coordinates.
 - Reference only roles from the AVAILABLE ROLES list, spelled exactly. Never invent a role.
 - A relation must name a different point from the anchor.
 - "anchor" is a single role for every primitive except "grip", which takes exactly two roles: [gripping hand, gripped target].
+- If a body part the cue names has no role, leave that annotation out. Never use a different body part in its place.
 - Annotate only what the cue states. Order annotations by importance. At most ${MAX_ANNOTATIONS}; 1 to 3 is typical.
 - If the cue's mechanic cannot be placed on the available roles, return an empty "annotations" array. The cue is then shown as text alone, which is always better than a wrong diagram.
 
 CUE: ${JSON.stringify(cue)}
 
-Respond with only the JSON object: {"specVersion": ${SPEC_VERSION}, "base": ${JSON.stringify(base.id)}, "annotations": [...]}`;
+Respond with only the JSON object: {"cueFor": "you" | "opponent" | "unclear", "specVersion": ${SPEC_VERSION}, "base": ${JSON.stringify(base.id)}, "annotations": [...]}`;
 }
 
 /** Why the stage produced no spec. */
@@ -165,6 +189,8 @@ export type NoSpecReason =
   | 'malformed'
   /** A blank response, or a spec with no annotations (the model declined). */
   | 'empty'
+  /** The model says the cue is for the other player, or cannot tell. */
+  | 'wrong_player'
   /** A well-formed spec that fails validation against the base. */
   | 'invalid';
 
@@ -234,12 +260,21 @@ export function parseSpecResponse(
     if (candidate.specVersion === undefined)
       candidate.specVersion = SPEC_VERSION;
     if (candidate.base === undefined) candidate.base = base.id;
+    // Not part of the stored spec: it decides whether there is one.
+    const cueFor = candidate.cueFor;
+    delete candidate.cueFor;
+    if (cueFor === 'opponent' || cueFor === 'unclear')
+      return noSpec('wrong_player', `the cue is for: ${cueFor}`);
     if (
       candidate.annotations === undefined ||
       (Array.isArray(candidate.annotations) &&
         candidate.annotations.length === 0)
     )
       return noSpec('empty', 'no annotations');
+
+    // An answer that skipped the question has not passed the check.
+    if (cueFor !== 'you')
+      return noSpec('invalid', 'cueFor is missing or not a known answer');
 
     const v = validateSpec(candidate, base);
     return v.ok
