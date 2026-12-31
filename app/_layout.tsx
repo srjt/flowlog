@@ -90,7 +90,10 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <RootErrorBoundary>
-        <Stack screenOptions={{ headerShown: false }}>
+        {/* statusBarStyle: built with the iOS 27 SDK, iOS ignores app-wide status
+            bar calls and asks the screens, so <StatusBar> alone leaves black
+            text on our dark background. Nested screens inherit this. */}
+        <Stack screenOptions={{ headerShown: false, statusBarStyle: 'light' }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="(auth)" />
           <Stack.Screen name="(onboarding)" />

@@ -7,9 +7,8 @@ iOS 27 only if it uses the UIKit scene life cycle. SDK 58 uses it by default, an
 EAS's `sdk-58` image runs Xcode 27.1. (SDK 57 can opt in, but its image is Xcode
 26.6. SDK 59 was still in beta on 2026-12-31.)
 
-**Status (2026-12-31): not yet compiled for iOS.** Everything below was checked
-from JavaScript, the generated Xcode project and package sources. See "Still to
-prove".
+**Status (2026-12-31):** compiles with Xcode 27.3 and runs in the iOS 27.3
+simulator. Not yet signed, uploaded or run on a phone. See "Still to prove".
 
 ## What changed
 | | SDK 54 | SDK 58 |
@@ -51,6 +50,12 @@ Xcode 27.1 accepts 15.0 and up.
 - `enableBackgroundPlayback: false` in `app.json` matters. It defaults to true
   and would declare the `audio` background mode, which the app does not use.
 
+### Status bar
+Built with the iOS 27 SDK, iOS ignores app-wide status bar calls and asks each
+screen instead. `<StatusBar style="light" />` alone left black text on our dark
+background, so the root `Stack` in `app/_layout.tsx` also sets
+`statusBarStyle: 'light'`. Keep both.
+
 ### Other config
 - `splash` moved into the `expo-splash-screen` plugin.
   `enableFullScreenImage_legacy` keeps the old full-screen layout on iOS.
@@ -78,9 +83,16 @@ Xcode 27.1 accepts 15.0 and up.
 - `expo prebuild` output: scene manifest and `SceneDelegate` present, target
   16.4, no `UIBackgroundModes`, microphone text intact, Podfile parses.
 
+- Release build for iPhone, unsigned, Xcode 27.3: succeeds in about 94 s. The
+  app has the Supabase URL and key inside, version 0.3.0, minimum iOS 16.4.
+- iPhone 18 Pro simulator, iOS 27.3, Release, `EXPO_PUBLIC_LOCAL_PIPELINE=true`:
+  launches; microphone prompt; a 28.7 s take (valid AAC) that plays to the end;
+  re-record; cancel; all four tabs styled correctly. Not covered: submit,
+  sign-in, older iOS.
+
 ## Still to prove
-Only a real compile (cloud, or local with CocoaPods):
-1. The pods install and compile under Xcode 27.
+Only a cloud build: signing, upload, and compiling on EAS's Xcode 27.1 (checked
+here on 27.3).
 
 Only a real iPhone:
 1. It launches on iOS 27, and on an older iOS (16.4 or later).
@@ -89,7 +101,8 @@ Only a real iPhone:
 3. Record → Submit → cue. An empty or failed upload points at `expo/fetch`.
 4. Playback comes from the loudspeaker; leaving the app or taking a call
    mid-recording ends in the review card.
-5. NativeWind styling. Its docs list support up to SDK 57 only.
+5. Styling on the screens not seen in the simulator (sign-in, result, session
+   detail). NativeWind's docs list support up to SDK 57 only.
 6. Google sign-in returning to the app, and notification taps opening the right
    screen: both arrive through the new scene delegate.
 7. An OTA update to 0.3.0 arrives and launches.
