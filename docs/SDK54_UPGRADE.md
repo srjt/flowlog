@@ -722,5 +722,9 @@ Xcode 27 image launches on iOS 27 only if it uses the UIKit scene life cycle,
 and older SDKs should use their `sdk-` alias.
 
 So `eas.json` pins `sdk-54` (Xcode 26.0). Do not go back to `latest` on SDK 54.
-Apple's minimum is Xcode 26 / the iOS 26 SDK (since 2026-04-28). When Apple
-raises that, move to a newer Expo SDK and its matching alias together.
+Build 34 built this way, uploaded, and opens on a physical iPhone.
+
+**Deadline: April 2027.** Apple accepts Xcode 26 / the iOS 26 SDK until then.
+From April 2027 uploads must use the iOS 27 SDK (Xcode 27), per the ITMS-90725
+warning on build 34. Before that, move to a newer Expo SDK and its matching
+image alias together, including the scene life cycle support noted above.
