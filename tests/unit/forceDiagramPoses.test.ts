@@ -307,7 +307,7 @@ describe('frame, grip and movement on the poses', () => {
   it('are outlined and named in one word, like the arrows', () => {
     const { svg } = draw('de-la-riva-bottom', [
       frame,
-      { type: 'grip', anchor: ['your_left_hand_grip', 'opp_right_hand'] },
+      { type: 'grip', anchor: ['your_left_hand_grip', 'opp_hip'] },
       {
         type: 'movement-path',
         anchor: 'your_right_foot_hook',
@@ -412,4 +412,107 @@ it('nothing that ships imports the poses yet', () => {
       /from '[^']*bjjDiagramPoses/.test(readFileSync(f, 'utf8')),
     ),
   ).toEqual([]);
+});
+
+describe('a limb another body part covers', () => {
+  const plain = poseOf('half-guard').views.find((v) => v.id === 'far')!.base;
+  const covering = (shownAt: DiagramBase['shownAt']): DiagramBase => ({
+    ...plain,
+    shownAt,
+  });
+  const render = (base: DiagramBase, a: unknown) =>
+    renderForceDiagram(base, specOf(base.id, [a]));
+  const group = (base: DiagramBase, a: unknown) => {
+    const r = render(base, a);
+    if (!r.ok) throw new Error(r.errors.join('; '));
+    return having(r.tree, 'data-fd-annotation')[0]!;
+  };
+  const toward = { toward: 'opp_chest' };
+  const home = { toward: 'your_hip' };
+  const MARKED = [
+    { type: 'force', anchor: 'your_left_knee', relation: toward },
+    { type: 'pull', anchor: 'your_left_knee', relation: home },
+    { type: 'pressure', anchor: 'your_left_knee' },
+    {
+      type: 'frame',
+      anchor: 'your_left_knee',
+      relation: { away_from: 'opp_chest' },
+    },
+    { type: 'base', anchor: 'your_left_knee' },
+    { type: 'weight-distribution', anchor: 'your_left_knee' },
+    { type: 'movement-path', anchor: 'your_left_knee', relation: toward },
+    { type: 'grip', anchor: ['your_left_knee', 'opp_chest'] },
+    {
+      type: 'rotation',
+      anchor: 'your_left_knee',
+      relation: { around: 'opp_chest' },
+    },
+    { type: 'counter', anchor: 'your_left_knee', relation: home },
+  ];
+
+  it.each(MARKED)('moves a $type mark to the visible part', (a) => {
+    const bare = covering(undefined);
+    const moved = covering({ your_left_knee: [0.3, 0.6] });
+    expect(group(moved, a)).not.toEqual(group(bare, a));
+  });
+
+  it.each(MARKED)('draws no $type mark on a limb out of sight', (a) => {
+    const r = render(covering({ your_left_knee: null }), a);
+    expect(r.ok ? [] : r.errors).toEqual([
+      '"your_left_knee" cannot be seen in this view',
+    ]);
+  });
+
+  it('keeps the true direction of a push and a pull', () => {
+    for (const a of MARKED.slice(0, 2)) {
+      expect(
+        group(covering({ your_left_knee: [0.3, 0.6] }), a).attrs['data-fd-dir'],
+      ).toBe(group(covering(undefined), a).attrs['data-fd-dir']);
+    }
+  });
+
+  it('may still point at something out of sight', () => {
+    const a = { type: 'force', anchor: 'your_left_knee', relation: toward };
+    expect(render(covering({ opp_chest: null }), a).ok).toBe(true);
+  });
+
+  it('uses the angle that shows the limb', () => {
+    // From over your shoulder his arm hides the trapped knee.
+    const a = {
+      type: 'movement-path',
+      anchor: 'your_right_knee',
+      relation: { toward: 'opp_hip' },
+    };
+    expect(draw('half-guard', [a]).view).toBe('far');
+  });
+
+  it('gives no diagram when no angle shows every mark', () => {
+    const r = renderPose(
+      poseOf('closed-guard-bottom'),
+      specOf('closed-guard-bottom', [{ type: 'base', anchor: 'your_hip' }]),
+    );
+    expect(r.ok).toBe(false);
+  });
+
+  it('leaves the marks of the approved cues where they were approved', () => {
+    for (const { pose, view, annotations } of APPROVED_CUES) {
+      const { base } = poseOf(pose).views.find((v) => v.id === view)!;
+      for (const a of annotations)
+        for (const role of [a.anchor].flat())
+          expect(Object.keys(base.shownAt ?? {})).not.toContain(role);
+    }
+  });
+
+  it('is checked with the base', () => {
+    const errors = (shownAt: unknown) => {
+      const p = parseBase({ ...plain, shownAt });
+      return p.ok ? [] : p.errors;
+    };
+    expect(errors({ your_hip: null, opp_hip: [0.5, 0.5] })).toEqual([]);
+    expect(errors({ nobody: null })).toEqual(['shownAt.nobody: no such role']);
+    expect(errors({ your_hip: [2, 0] })).toEqual([
+      'shownAt.your_hip: not a point on the canvas, or null',
+    ]);
+    expect(errors([])).toEqual(['shownAt: not an object']);
+  });
 });

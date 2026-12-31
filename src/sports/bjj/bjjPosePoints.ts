@@ -7,6 +7,13 @@
  * Flowlog export, with the export's own canvas fit undone so the points land on
  * the render (within 0.5 px). Camera: 24 degree lens, figures filling 76% of
  * the canvas, at the azimuth / elevation given (azimuth 0 looks along -z).
+ *
+ * `shownAt` is measured from the same scene drawn with every body part in its
+ * own colour. A role is listed when a different part shows at its point. Its
+ * mark goes to the nearest place, within 45 px, with the right limb all around
+ * it. It is null where there is none and another view of the pose shows the
+ * limb, so that view is used; with no such view a narrower place will do, and
+ * null means no view shows it. Points the approved pictures mark are left alone.
  */
 
 import type { Vec } from '../../visualization/keypoints.ts';
@@ -20,6 +27,8 @@ export interface PosePoints {
   toes: { you: Record<string, Vec>; opp: Record<string, Vec> };
   /** Named contacts on your limbs. */
   contacts: Record<string, Vec>;
+  /** Roles another body part covers: where to mark them, or null (see `DiagramBase.shownAt`). */
+  shownAt: Record<string, Vec | null>;
 }
 
 export const BJJ_POSE_POINTS = {
@@ -76,6 +85,15 @@ export const BJJ_POSE_POINTS = {
         your_right_hand_grip: [0.4386, 0.585],
         your_right_knee_hook: [0.5141, 0.6423],
       },
+      shownAt: {
+        your_left_knee: [0.4854, 0.6096],
+        your_left_hand: [0.4268, 0.4673],
+        opp_right_knee: [0.5439, 0.7923],
+        opp_left_hand: [0.4061, 0.5904],
+        your_left_elbow_hook: [0.3793, 0.6077],
+        your_left_hand_grip: [0.4268, 0.4673],
+        your_left_knee_hook: [0.4854, 0.6096],
+      },
     },
   },
   'closed-guard-bottom': {
@@ -129,6 +147,17 @@ export const BJJ_POSE_POINTS = {
         your_right_foot_hook: [0.6778, 0.4383],
         your_right_hand_grip: [0.2782, 0.5627],
         your_right_knee_hook: [0.5863, 0.7404],
+      },
+      shownAt: {
+        your_hip: null,
+        your_chest: null,
+        your_shoulders: [0.2549, 0.5808],
+        opp_head: [0.2598, 0.4731],
+        opp_left_knee: null,
+        opp_right_knee: null,
+        opp_left_hand: [0.3024, 0.8615],
+        opp_right_hand: [0.3037, 0.15],
+        your_left_foot_hook: [0.7841, 0.5538],
       },
     },
   },
@@ -185,6 +214,14 @@ export const BJJ_POSE_POINTS = {
         your_right_hand_grip: [0.6413, 0.4907],
         your_right_knee_hook: [0.3797, 0.5061],
       },
+      shownAt: {
+        your_right_knee: null,
+        opp_hip: [0.3598, 0.3192],
+        opp_left_knee: [0.3695, 0.5962],
+        opp_left_hand: [0.6244, 0.5385],
+        your_right_elbow_hook: [0.7061, 0.6385],
+        your_right_knee_hook: null,
+      },
     },
     far: {
       camera: [180, 15],
@@ -237,6 +274,14 @@ export const BJJ_POSE_POINTS = {
         your_right_foot_hook: [0.2942, 0.721],
         your_right_hand_grip: [0.6632, 0.4703],
         your_right_knee_hook: [0.4033, 0.5877],
+      },
+      shownAt: {
+        your_head: [0.8439, 0.5712],
+        your_right_knee: [0.4427, 0.5923],
+        opp_left_knee: null,
+        opp_left_hand: null,
+        your_right_elbow_hook: [0.728, 0.5385],
+        your_right_knee_hook: [0.4427, 0.5923],
       },
     },
   },
@@ -292,6 +337,10 @@ export const BJJ_POSE_POINTS = {
         your_right_hand_grip: [0.4711, 0.7948],
         your_right_knee_hook: [0.4982, 0.7062],
       },
+      shownAt: {
+        your_hip: [0.411, 0.7404],
+        opp_right_hand: null,
+      },
     },
     behind: {
       camera: [90, 15],
@@ -343,6 +392,16 @@ export const BJJ_POSE_POINTS = {
         your_right_foot_hook: [0.4965, 0.556],
         your_right_hand_grip: [0.3952, 0.6673],
         your_right_knee_hook: [0.3716, 0.5913],
+      },
+      shownAt: {
+        your_chest: [0.5329, 0.6904],
+        your_head: null,
+        your_left_hand: null,
+        your_shoulders: null,
+        opp_head: null,
+        opp_right_hand: [0.5866, 0.3808],
+        your_left_foot_frame: [0.5732, 0.4135],
+        your_left_hand_grip: null,
       },
     },
   },
@@ -397,6 +456,16 @@ export const BJJ_POSE_POINTS = {
         your_right_hand_grip: [0.5026, 0.8258],
         your_right_knee_hook: [0.4683, 0.6716],
       },
+      shownAt: {
+        your_hip: [0.4463, 0.6827],
+        your_left_knee: null,
+        your_left_hand: null,
+        opp_left_knee: [0.5634, 0.6077],
+        opp_right_knee: [0.55, 0.4192],
+        opp_right_hand: [0.4366, 0.3192],
+        your_left_hand_grip: null,
+        your_left_knee_hook: null,
+      },
     },
     side: {
       camera: [0, 15],
@@ -447,6 +516,12 @@ export const BJJ_POSE_POINTS = {
         your_right_foot_frame: [0.6078, 0.3733],
         your_right_hand_grip: [0.5119, 0.7578],
         your_right_knee_hook: [0.4766, 0.5317],
+      },
+      shownAt: {
+        your_hip: [0.4293, 0.7615],
+        opp_right_knee: null,
+        opp_right_hand: null,
+        your_left_foot_frame: [0.5561, 0.3596],
       },
     },
   },

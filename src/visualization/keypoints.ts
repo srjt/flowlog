@@ -104,6 +104,13 @@ export interface DiagramBase {
    * holds the ankle a cue says to pull.
    */
   touches?: Record<string, string>;
+  /**
+   * Roles whose own point is covered by another body part in this view: where a
+   * mark for the role can go instead (a visible part of the same limb), or
+   * null when none of it can be seen nearby. Only the mark moves; directions
+   * are still worked out from the role's true point.
+   */
+  shownAt?: Record<string, Vec | null>;
 }
 
 const hasOwn = (o: object, k: string): boolean =>
@@ -436,6 +443,22 @@ export function parseBase(input: unknown): BaseParse {
       }
     }
 
+    let shownAt: DiagramBase['shownAt'];
+    if (input.shownAt !== undefined) {
+      if (!isRecord(input.shownAt)) errors.push('shownAt: not an object');
+      else {
+        shownAt = {};
+        for (const [name, raw] of Object.entries(input.shownAt)) {
+          const v = raw === null ? null : (parseVec(raw) ?? undefined);
+          if (!hasOwn(roles, name))
+            errors.push(`shownAt.${name}: no such role`);
+          else if (v === undefined)
+            errors.push(`shownAt.${name}: not a point on the canvas, or null`);
+          else shownAt[name] = v;
+        }
+      }
+    }
+
     if (errors.length > 0 || !people.you || !people.opp)
       return { ok: false, errors };
     const base: DiagramBase = {
@@ -448,6 +471,7 @@ export function parseBase(input: unknown): BaseParse {
     if (typeof input.youAre === 'string') base.youAre = input.youAre;
     if (drives) base.drives = drives;
     if (touches) base.touches = touches;
+    if (shownAt) base.shownAt = shownAt;
     return { ok: true, base };
   } catch {
     // Exotic input (a throwing getter, a proxy). Not a usable base.

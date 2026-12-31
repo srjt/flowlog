@@ -222,6 +222,15 @@ function at(ctx: Ctx, role: string): Vec {
   return toPx(v);
 }
 
+/**
+ * Where a mark ON a role is drawn: its own point or, where another body part
+ * covers that, the visible part of the limb the base names.
+ */
+function markAt(ctx: Ctx, role: string): Vec {
+  const shown = ctx.base.shownAt?.[role];
+  return shown ? toPx(shown) : at(ctx, role);
+}
+
 const line = (a: Vec, b: Vec, attrs: Record<string, string>): SvgElement =>
   el('line', {
     x1: num(a[0]),
@@ -356,6 +365,11 @@ function drawFleshed(p: Person, color: string): SvgElement[] {
 const anchorOf = (a: Annotation): string => anchorRoles(a)[0] as string;
 const relationRole = (a: Annotation): string =>
   relationOf(a.relation)?.role ?? '';
+/** The roles an annotation draws a mark on, not those it only points at. */
+const markedRoles = (a: Annotation): string[] =>
+  a.type === 'rotation'
+    ? [...anchorRoles(a), relationRole(a)]
+    : [...anchorRoles(a)];
 const isAway = (a: Annotation): boolean =>
   relationOf(a.relation)?.kind === 'away_from';
 
@@ -409,7 +423,7 @@ const arrowCovers = (
 
 /** The block arrow push and pull share, with its word at the tip. */
 function blockArrow(a: Annotation, ctx: Ctx, d: Vec, color: string) {
-  const o = at(ctx, anchorOf(a));
+  const o = markAt(ctx, anchorOf(a));
   const l = Math.min(
     ARROW[a.intensity ?? 'medium'],
     Math.max(ARROW_MIN, roomAlong(o, d)),
@@ -495,7 +509,7 @@ function drawPull(a: Annotation, ctx: Ctx): Drawn {
     covers,
     marks: [
       mark,
-      circle(origin, 17, {
+      circle(markAt(ctx, anchorOf(a)), 17, {
         fill: ctx.palette.outline,
         stroke: color,
         'stroke-width': '8',
@@ -520,14 +534,18 @@ function drawPull(a: Annotation, ctx: Ctx): Drawn {
  */
 function drawRotation(a: Annotation, ctx: Ctx): Drawn {
   const color = ctx.palette.marks.rotation;
-  const pivot = at(ctx, relationRole(a));
-  const anchor = at(ctx, anchorOf(a));
+  const pivot = markAt(ctx, relationRole(a));
+  const anchor = markAt(ctx, anchorOf(a));
   const r = Math.max(ROTATION_MIN_RADIUS, len(sub(anchor, pivot)));
   const mid = Math.atan2(anchor[1] - pivot[1], anchor[0] - pivot[0]);
   const full = Math.min(ROTATION_MAX_SWEEP, ROTATION_ARC_PX / r);
   // Signed: positive is clockwise on screen. Never swings past its target.
   const turn = a.turnToward
-    ? turnAngle(pivot, anchor, at(ctx, a.turnToward))
+    ? turnAngle(
+        at(ctx, relationRole(a)),
+        at(ctx, anchorOf(a)),
+        at(ctx, a.turnToward),
+      )
     : 0;
   const sweep = turn ? Math.sign(turn) * Math.min(full, Math.abs(turn)) : full;
   const s = turn ? mid : mid - sweep / 2;
@@ -573,7 +591,7 @@ const RINGS = { low: 0.8, medium: 1, high: 1.2 } as const;
 /** Rings round a small solid core: see-through, so the contact stays visible. */
 function drawPressure(a: Annotation, ctx: Ctx): Drawn {
   const color = ctx.palette.marks.pressure;
-  const c = at(ctx, anchorOf(a));
+  const c = markAt(ctx, anchorOf(a));
   const k = RINGS[a.intensity ?? 'medium'];
   const ring = (r: number, opacity: string, anim: AnimationHook) =>
     circle(c, r * k, {
@@ -607,9 +625,11 @@ function drawPressure(a: Annotation, ctx: Ctx): Drawn {
 /** A bracket: its flat face meets what it holds off, its prongs point away. */
 function drawFrame(a: Annotation, ctx: Ctx): Drawn {
   const color = ctx.palette.marks.frame;
-  const anchor = at(ctx, anchorOf(a));
+  const anchor = markAt(ctx, anchorOf(a));
   const held = relationOf(a.relation)?.role;
-  const dir: Vec = held ? scale(unit(sub(at(ctx, held), anchor)), -1) : [0, -1];
+  const dir: Vec = held
+    ? scale(unit(sub(at(ctx, held), at(ctx, anchorOf(a)))), -1)
+    : [0, -1];
   const n = perp(dir);
   const barA = add(anchor, scale(n, 36));
   const barB = sub(anchor, scale(n, 36));
@@ -634,7 +654,7 @@ function drawFrame(a: Annotation, ctx: Ctx): Drawn {
 
 function drawBase(a: Annotation, ctx: Ctx): Drawn {
   const color = ctx.palette.marks.base;
-  const c = at(ctx, anchorOf(a));
+  const c = markAt(ctx, anchorOf(a));
   return {
     marks: [
       circle(c, 13, { fill: 'none', stroke: color, 'stroke-width': '3' }),
@@ -646,9 +666,8 @@ function drawBase(a: Annotation, ctx: Ctx): Drawn {
 
 function drawCounter(a: Annotation, ctx: Ctx): Drawn {
   const color = ctx.palette.marks.counter;
-  const origin = at(ctx, anchorOf(a));
-  const target = at(ctx, relationRole(a));
-  const toward = unit(sub(target, origin));
+  const origin = markAt(ctx, anchorOf(a));
+  const toward = unit(sub(at(ctx, relationRole(a)), at(ctx, anchorOf(a))));
   const d = isAway(a) ? scale(toward, -1) : toward;
   const tip = add(origin, scale(d, 66));
   const n = perp(d);
@@ -686,8 +705,8 @@ function drawCounter(a: Annotation, ctx: Ctx): Drawn {
 function drawGrip(a: Annotation, ctx: Ctx): Drawn {
   const color = ctx.palette.marks.grip;
   const [handRole, targetRole] = anchorRoles(a) as [string, string];
-  const hand = at(ctx, handRole);
-  const target = at(ctx, targetRole);
+  const hand = markAt(ctx, handRole);
+  const target = markAt(ctx, targetRole);
   return {
     marks: [
       ...boldLine([hand, target], 9, color, ctx),
@@ -722,7 +741,7 @@ const CHEVRONS = { low: 1, medium: 2, high: 3 } as const;
 
 function drawWeight(a: Annotation, ctx: Ctx): Drawn {
   const color = ctx.palette.marks['weight-distribution'];
-  const c = at(ctx, anchorOf(a));
+  const c = markAt(ctx, anchorOf(a));
   const rows = CHEVRONS[a.intensity ?? 'medium'];
   const chevrons: SvgElement[] = [];
   for (let i = 0; i < rows; i++) {
@@ -752,8 +771,8 @@ function drawWeight(a: Annotation, ctx: Ctx): Drawn {
 /** A path: dots, so it is not read as a push, ending in the arrow's own head. */
 function drawMovement(a: Annotation, ctx: Ctx): Drawn {
   const color = ctx.palette.marks['movement-path'];
-  const origin = at(ctx, anchorOf(a));
-  const path = sub(at(ctx, relationRole(a)), origin);
+  const origin = markAt(ctx, anchorOf(a));
+  const path = sub(markAt(ctx, relationRole(a)), origin);
   const d = unit(path);
   // Long enough for three dots.
   const l = Math.max(100, len(path));
@@ -1087,6 +1106,17 @@ export function renderForceDiagram(
     };
   const v = validateSpec(spec, parsed.base);
   if (!v.ok) return v;
+  const unseen = v.spec.annotations
+    .flatMap(markedRoles)
+    .filter((role) => parsed.base.shownAt?.[role] === null);
+  if (unseen.length > 0)
+    return {
+      ok: false,
+      errors: [...new Set(unseen)].map(
+        (role) => `"${role}" cannot be seen in this view`,
+      ),
+      warnings: v.warnings,
+    };
   try {
     const tree = buildTree(parsed.base, v.spec, opts);
     return {

@@ -69,8 +69,9 @@ export interface PoseRenderOptions extends Omit<RenderOptions, 'picture'> {
 
 /**
  * Render a spec on the pose's best angle for it. A spec can fail on one view
- * alone (two roles that line up from there have no direction between them), so
- * the next best is tried before giving up. Never throws.
+ * alone (two roles that line up from there have no direction between them, or
+ * the limb to mark is out of sight), so the next best is tried before giving
+ * up. Never throws.
  */
 export function renderPose(
   pose: DiagramPose,

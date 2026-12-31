@@ -131,6 +131,7 @@ function view(
     roles,
     touches: pose.touches,
     drives: drivesFor(Object.keys(roles), pose.shield),
+    shownAt: p.shownAt,
   };
   return { id, suits, picture: `${pose.id}--${id}.jpg`, base };
 }
