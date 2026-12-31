@@ -26,7 +26,7 @@
       "distribution": "internal",
       "ios": {
         "simulator": false,
-        "image": "latest"
+        "image": "sdk-54"
       }
     },
     "testflight": {
@@ -35,7 +35,7 @@
       "distribution": "store",
       "channel": "testflight",
       "ios": {
-        "image": "latest"
+        "image": "sdk-54"
       }
     }
   },
